@@ -37,7 +37,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage B: Audio Engine Spike
 
-- [ ] 4. Implement core data types
+- [x] 4. Implement core data types
   - Create TypeScript interfaces for Project, Scene, Layer, Cue, Identity, Curve, Point, VideoSource, RecipeSettings, RenderResult
   - Place in `src/types/index.ts`
   - _Requirements: REQ-A1, REQ-B1, REQ-C1, REQ-D1_

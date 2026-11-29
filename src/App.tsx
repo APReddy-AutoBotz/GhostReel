@@ -1,4 +1,4 @@
-﻿function App() {
+function App() {
   return (
     <div>
       <h1>GhostReel</h1>
