@@ -89,6 +89,119 @@
         "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
         "timestamp": 1795920704924
       }
+    ],
+    "13. Implement wavetable preparation with band-limiting": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921173891
+      },
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921533149
+      }
+    ],
+    "14. Write property test for band-limited table harmonic cutoff": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921536840
+      }
+    ],
+    "15. Implement cue-edit functions": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921540389
+      }
+    ],
+    "16. Write property test for move start preserves hit": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921543800
+      }
+    ],
+    "17. Write property test for move end preserves hit": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921547434
+      }
+    ],
+    "18. Write property test for move hit preserves segment durations": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921550827
+      }
+    ],
+    "19. Implement phase accumulator synthesis for single cue": [
+      {
+        "executionId": "fb8c7f12-d789-49d8-869f-883a81789726",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795921559419
+      },
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964356158
+      },
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964586844
+      }
+    ],
+    "20. Implement layer rendering function": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964591849
+      }
+    ],
+    "21. Implement mix and peak ceiling function": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964595572
+      }
+    ],
+    "22. Implement scene rendering function": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964599271
+      }
+    ],
+    "23. Write property test for peak level ceiling": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964602750
+      }
+    ],
+    "24. Write property test for export duration accuracy": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964606395
+      }
+    ],
+    "25. Write property test for mute excludes layer": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964609875
+      }
+    ],
+    "26. Write render tests for hit spike accuracy": [
+      {
+        "executionId": "ebdcc1d3-05ef-4ee8-a862-d7b47b99d67c",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1795964614701
+      }
     ]
   }
 }

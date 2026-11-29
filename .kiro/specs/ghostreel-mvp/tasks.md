@@ -105,7 +105,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 13: Pitch and Intensity Curve Evaluation Range`
   - _Requirements: REQ-B1.3, REQ-B1.4_
 
-- [ ] 13. Implement wavetable preparation with band-limiting
+- [x] 13. Implement wavetable preparation with band-limiting
   - Implement `buildWavetables(curve: Curve)` in `src/engine/synthesis.ts`
   - Returns the full set of per-octave band-limited tables (not one array)
   - Sample curve to 2048-point table
@@ -115,7 +115,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Build per-octave band-limited tables (20 Hz to 2 kHz, clamp outside range)
   - _Requirements: REQ-B1.2_
 
-- [ ] 14. Write property test for band-limited table harmonic cutoff
+- [x] 14. Write property test for band-limited table harmonic cutoff
   - **Property: Band-Limited Table Harmonic Cutoff**
   - **Validates: Band-limiting removes harmonics that would alias**
   - For any octave table, verify that any harmonic whose frequency at the top of that octave exceeds 24 kHz has zero amplitude (within 1e-6 tolerance)
@@ -124,7 +124,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property: Band-Limited Table Harmonic Cutoff`
   - _Requirements: REQ-B1.2_
 
-- [ ] 15. Implement cue-edit functions
+- [x] 15. Implement cue-edit functions
   - Implement `moveStart`, `moveEnd`, and `moveHit` functions in `src/engine/cue.ts`
   - Each function returns a new cue with updated marker positions
   - `moveStart`: moves start frame, preserves hit and end frames
@@ -134,7 +134,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Enforce scene-boundary limits: start ≥ 0, end ≤ durationFrames
   - _Requirements: REQ-C1.1, REQ-C1.2, REQ-C3.1, REQ-C3.2, REQ-C3.3, REQ-C3.4, REQ-C3.5_
 
-- [ ] 16. Write property test for move start preserves hit
+- [x] 16. Write property test for move start preserves hit
   - **Property 4: Move Start Preserves Hit and Curve Points**
   - **Validates: Requirements REQ-C3.1, REQ-C3.2, REQ-C3.6**
   - For any cue with start < hit < end, moving start to new position within [0, hit) preserves hit frame and all curve points unchanged
@@ -143,7 +143,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 4: Move Start Preserves Hit and Curve Points`
   - _Requirements: REQ-C3.1, REQ-C3.2, REQ-C3.6_
 
-- [ ] 17. Write property test for move end preserves hit
+- [x] 17. Write property test for move end preserves hit
   - **Property 5: Move End Preserves Hit and Curve Points**
   - **Validates: Requirements REQ-C3.3, REQ-C3.6**
   - For any cue with start < hit < end, moving end to new position within (hit, sceneDuration] preserves hit frame and all curve points unchanged
@@ -152,7 +152,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 5: Move End Preserves Hit and Curve Points`
   - _Requirements: REQ-C3.3, REQ-C3.6_
 
-- [ ] 18. Write property test for move hit preserves segment durations
+- [x] 18. Write property test for move hit preserves segment durations
   - **Property 6: Move Hit Preserves Segment Durations**
   - **Validates: Requirements REQ-C3.4**
   - For any cue with start < hit < end, moving hit moves all three markers such that (hit - start) and (end - hit) remain unchanged
@@ -162,7 +162,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 6: Move Hit Preserves Segment Durations`
   - _Requirements: REQ-C3.4_
 
-- [ ] 19. Implement phase accumulator synthesis for single cue
+- [x] 19. Implement phase accumulator synthesis for single cue
   - Implement `renderCue(cue: Cue, sampleRate: number, output: Float32Array): void` in `src/engine/synthesis.ts`
   - Layer level is NOT applied here
   - Extract per-sample gain (intensity curve plus cue fades) as pure function `cueGainAtSample(cue, sample)` and use it inside renderCue
@@ -174,7 +174,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Select band-limited table based on current frequency
   - _Requirements: REQ-B1.2, REQ-B1.3, REQ-B1.4, REQ-B3.4, REQ-B3.5_
 
-- [ ] 20. Implement layer rendering function
+- [x] 20. Implement layer rendering function
   - Implement `renderLayer(layer: Layer, durationFrames: number, sampleRate: number): Float32Array` in `src/engine/synthesis.ts`
   - Allocate fresh buffer for layer duration
   - Call renderCue for the layer's cue (if present and not muted)
@@ -182,7 +182,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Return layer buffer (do NOT write into shared buffer)
   - _Requirements: REQ-B1.6, REQ-C2.5_
 
-- [ ] 21. Implement mix and peak ceiling function
+- [x] 21. Implement mix and peak ceiling function
   - Implement `mixAndApplyCeiling(buffers: Float32Array[]): RenderResult` in `src/engine/synthesis.ts`
   - Allocate output buffer matching input buffer length
   - Sum all input buffers sample-by-sample
@@ -192,14 +192,14 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Return {samples: Float32Array, reductionDb: number}
   - _Requirements: REQ-G1.1, REQ-G1.2, REQ-G1.6_
 
-- [ ] 22. Implement scene rendering function
+- [x] 22. Implement scene rendering function
   - Implement `renderScene(scene: Scene, sampleRate: number): RenderResult` in `src/engine/synthesis.ts`
   - Call renderLayer for each layer
   - Pass all layer buffers to mixAndApplyCeiling
   - Return the RenderResult
   - _Requirements: REQ-B1.6, REQ-C2.5, REQ-G1.1, REQ-G1.2, REQ-G1.6_
 
-- [ ] 23. Write property test for peak level ceiling
+- [x] 23. Write property test for peak level ceiling
   - **Property 11: Peak Level Ceiling**
   - **Validates: Requirements REQ-G1.6**
   - For any scene with valid cues, renderScene produces buffer with peak ≤ 0.5 (within 1e-6 tolerance)
@@ -208,7 +208,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 11: Peak Level Ceiling`
   - _Requirements: REQ-G1.6_
 
-- [ ] 24. Write property test for export duration accuracy
+- [x] 24. Write property test for export duration accuracy
   - **Property 12: Export Duration Accuracy**
   - **Validates: Requirements REQ-G1.4, REQ-C1.4**
   - For any scene with duration D frames, renderScene returns Float32Array of length exactly D × 2000
@@ -217,7 +217,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 12: Export Duration Accuracy`
   - _Requirements: REQ-G1.4, REQ-C1.4_
 
-- [ ] 25. Write property test for mute excludes layer
+- [x] 25. Write property test for mute excludes layer
   - **Property 14: Mute Excludes Layer**
   - **Validates: Requirements REQ-C2.3, REQ-G1.2**
   - For any scene with at least one muted layer, rendered audio is equivalent to rendering with that layer removed
@@ -227,7 +227,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 14: Mute Excludes Layer`
   - _Requirements: REQ-C2.3, REQ-G1.2_
 
-- [ ] 26. Write render tests for hit spike accuracy
+- [x] 26. Write render tests for hit spike accuracy
   - **Render Test 1: Intensity Spike at Hit Sample**
   - Construct cue with startFrame=10, hitFrame=40, endFrame=100
   - Use intensity curve with narrow spike at x=0.5
