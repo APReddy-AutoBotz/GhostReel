@@ -69,8 +69,15 @@ export function evaluateCurve(curve: Curve, x: number): number {
     const p1 = points[i + 1];
     
     if (x >= p0.x && x <= p1.x) {
+      // Handle zero-width segment (duplicate x values from freehand drawing)
+      const dx = p1.x - p0.x;
+      if (dx === 0) {
+        // Return the later point's y value
+        return p1.y;
+      }
+      
       // Linear interpolation
-      const t = (x - p0.x) / (p1.x - p0.x);
+      const t = (x - p0.x) / dx;
       return p0.y + t * (p1.y - p0.y);
     }
   }

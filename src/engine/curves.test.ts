@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { curveXToSample, evaluateCurve } from './curves';
+import { curveXToSample, sampleToCurveX, evaluateCurve } from './curves';
 import { frameToSample } from './timeline';
 import type { Curve } from '../types';
 
@@ -132,5 +132,70 @@ describe('Curve Evaluation', () => {
     expect(evaluateCurve(curve, 0.5)).toBeCloseTo(0.5);
     expect(evaluateCurve(curve, 0.25)).toBeCloseTo(0.25);
     expect(evaluateCurve(curve, 0.75)).toBeCloseTo(0.75);
+  });
+
+  it('should handle duplicate x values (coarse grid)', () => {
+    // Property test with coarse grid that produces duplicate x values
+    const coarseGridCurveArb = fc.record({
+      points: fc.array(
+        fc.record({
+          x: fc.integer({ min: 0, max: 10 }).map(i => i / 10), // Coarse grid: 0, 0.1, 0.2, ..., 1.0
+          y: fc.double({ min: 0, max: 1, noNaN: true }),
+        }),
+        { minLength: 2, maxLength: 20 }
+      ).map(points => points.sort((a, b) => a.x - b.x)),
+      interpolation: fc.constant('linear' as const),
+    });
+
+    fc.assert(
+      fc.property(
+        coarseGridCurveArb,
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        (curve, x) => {
+          const y = evaluateCurve(curve, x);
+          expect(Number.isFinite(y)).toBe(true);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y).toBeLessThanOrEqual(1);
+        }
+      ),
+      { numRuns: 100 }
+    );
+  });
+});
+
+describe('sampleToCurveX', () => {
+  it('should return exactly 0 at start sample, 0.5 at hit sample, 1 at end sample', () => {
+    fc.assert(
+      fc.property(validCueArb, (cue) => {
+        const startSample = frameToSample(cue.startFrame);
+        const hitSample = frameToSample(cue.hitFrame);
+        const endSample = frameToSample(cue.endFrame);
+
+        expect(sampleToCurveX(startSample, cue)).toBe(0);
+        expect(sampleToCurveX(hitSample, cue)).toBe(0.5);
+        expect(sampleToCurveX(endSample, cue)).toBe(1);
+      }),
+      { numRuns: 100 }
+    );
+  });
+
+  it('should round-trip with curveXToSample for integer samples', () => {
+    fc.assert(
+      fc.property(validCueArb, (cue) => {
+        const startSample = frameToSample(cue.startFrame);
+        const endSample = frameToSample(cue.endFrame);
+
+        // Test a sample of integer samples between start and end
+        const numSamples = Math.min(100, endSample - startSample);
+        const step = Math.max(1, Math.floor((endSample - startSample) / numSamples));
+
+        for (let sample = startSample; sample <= endSample; sample += step) {
+          const x = sampleToCurveX(sample, cue);
+          const roundTrip = curveXToSample(x, cue);
+          expect(Math.abs(roundTrip - sample)).toBeLessThan(1e-6);
+        }
+      }),
+      { numRuns: 100 }
+    );
   });
 });
