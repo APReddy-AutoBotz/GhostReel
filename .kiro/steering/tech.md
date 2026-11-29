@@ -58,7 +58,7 @@ To meet the under-250ms re-render budget for 60-second scenes:
 
 At 24 fps and 48 kHz:
 
-- 1 frame = 1/24 second ≈ 0.041667 seconds
+- 1 frame = 1/24 second â‰ˆ 0.041667 seconds
 - 1 frame = 2000 samples
 
 Origin: Sample 0 = frame 0 = time 0.0s
@@ -93,3 +93,8 @@ Origin: Sample 0 = frame 0 = time 0.0s
 - OfflineAudioContext
 
 If any missing, show: "GhostReel requires a modern browser. Tested on current Chrome for Windows and macOS."
+
+
+## File Creation and Editing
+
+Create and edit files with the editor's file tools, never with PowerShell redirection or Out-File. All files are UTF-8 without a byte-order mark.

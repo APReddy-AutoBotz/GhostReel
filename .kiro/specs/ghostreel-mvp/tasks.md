@@ -10,20 +10,20 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage A: Scaffold and Initial Setup
 
-- [ ] 1. Initialize Vite + React + TypeScript project
+- [x] 1. Initialize Vite + React + TypeScript project
   - Create Vite project with React and TypeScript templates
   - Configure TypeScript with strict mode
   - Set up directory structure: `src/`, `src/components/`, `src/engine/`, `src/types/`, `src/utils/`
   - _Requirements: REQ-H1.1, REQ-H1.2_
 
-- [ ] 2. Configure testing infrastructure
+- [x] 2. Configure testing infrastructure
   - Install and configure Vitest for unit tests
   - Install fast-check for property-based tests
   - Create test setup files
   - Verify test runner works with a simple example
   - _Requirements: REQ-H1.4_
 
-- [ ] 3. Add project files and GitHub Pages deployment
+- [x] 3. Add project files and GitHub Pages deployment
   - Create MIT LICENSE file at repository root
   - Create README.md with project description and setup instructions
   - Create .gitignore that does NOT exclude `.kiro/` directory
