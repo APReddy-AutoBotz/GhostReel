@@ -42,12 +42,12 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Place in `src/types/index.ts`
   - _Requirements: REQ-A1, REQ-B1, REQ-C1, REQ-D1_
 
-- [ ] 5. Implement timeline conversion functions
+- [x] 5. Implement timeline conversion functions
   - Implement `frameToSample`, `sampleToFrame`, `frameToTime`, `frameSeekTime`, `timeToFrame` in `src/engine/timeline.ts`
   - Use exact formulas from audio-timing.md steering file
   - _Requirements: REQ-C1.3, REQ-C1.4, REQ-C1.5_
 
-- [ ] 6. Write property test for timeline round trip (frame-sample-frame)
+- [x] 6. Write property test for timeline round trip (frame-sample-frame)
   - **Property 1: Timeline Conversion Round Trip (Frame-Sample-Frame)**
   - **Validates: Requirements REQ-C1.3, REQ-C1.4, REQ-C1.5**
   - For any frame in [0, 1440], frame → sample → frame returns original frame
@@ -56,7 +56,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 1: Timeline Conversion Round Trip (Frame-Sample-Frame)`
   - _Requirements: REQ-C1.3, REQ-C1.4, REQ-C1.5_
 
-- [ ] 7. Write property test for timeline round trip (frame-time-frame)
+- [x] 7. Write property test for timeline round trip (frame-time-frame)
   - **Property 2: Timeline Conversion Round Trip (Frame-Time-Frame and Frame-SeekTime-Frame)**
   - **Validates: Requirements REQ-C1.3, REQ-C1.5**
   - For any frame in [0, 1440], both frameToTime → timeToFrame and frameSeekTime → timeToFrame return original frame
@@ -65,13 +65,13 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 2: Timeline Conversion Round Trip (Frame-Time-Frame and Frame-SeekTime-Frame)`
   - _Requirements: REQ-C1.3, REQ-C1.5_
 
-- [ ] 8. Implement curve-to-time mapping functions
+- [x] 8. Implement curve-to-time mapping functions
   - Implement `curveXToSample` and `sampleToCurveX` in `src/engine/curves.ts`
   - Use piecewise linear mapping from audio-timing.md
   - Enforce x=0.5 maps to hit sample exactly
   - _Requirements: REQ-B1.5, REQ-C3.1, REQ-C3.2, REQ-C3.3_
 
-- [ ] 9. Write property test for curve x=0.5 maps to hit sample
+- [x] 9. Write property test for curve x=0.5 maps to hit sample
   - **Property 7: Curve X=0.5 Maps to Hit Sample**
   - **Validates: New property - ensures piecewise mapping anchors correctly at hit**
   - For any valid cue, curveXToSample(0.5, cue) === frameToSample(cue.hitFrame) exactly
@@ -80,7 +80,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 7: Curve X=0.5 Maps to Hit Sample`
   - _Requirements: REQ-B1.5_
 
-- [ ] 10. Write property test for curve mapping monotonicity
+- [x] 10. Write property test for curve mapping monotonicity
   - **Property 8: Curve Mapping is Monotonic**
   - **Validates: New property - ensures curve-to-time mapping is strictly increasing**
   - For any valid cue and x1 < x2, curveXToSample(x1, cue) < curveXToSample(x2, cue)
@@ -89,14 +89,14 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 8: Curve Mapping is Monotonic`
   - _Requirements: REQ-B1.5_
 
-- [ ] 11. Implement curve evaluation with linear interpolation
+- [x] 11. Implement curve evaluation with linear interpolation
   - Implement `evaluateCurve(curve: Curve, x: number): number` in `src/engine/curves.ts`
   - Support linear interpolation between points
   - Clamp pitch/intensity results to [0, 1]
   - Clamp waveform results to [-1, 1]
   - _Requirements: REQ-B1.3, REQ-B1.4_
 
-- [ ] 12. Write property test for pitch and intensity curve evaluation range
+- [x] 12. Write property test for pitch and intensity curve evaluation range
   - **Property 13: Pitch and Intensity Curve Evaluation Range**
   - **Validates: Requirements REQ-B1.3, REQ-B1.4**
   - For any curve and any x in [0, 1], evaluateCurve returns value in [0, 1] for pitch/intensity curves
