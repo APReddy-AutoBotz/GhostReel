@@ -1,48 +1,117 @@
 # GhostReel
 
-GhostReel lets independent filmmakers draw the sound of the thing that haunts their film, lock it to picture, and reuse it from shot to shot.
+**GhostReel** is a browser-based sound design tool for picture editors working on horror and genre short films. Create designed sound cues by drawing waveforms, pitch, and loudness curves, synchronize them to specific picture frames, and export audio that lines up with your edit from the first frame.
 
-Inspired by Daphne Oram's Oramics machine, GhostReel revives the concept of drawing sound on parallel film strips for picture editors working on horror and genre short films.
+## Who It's For
 
-## Live Demo
+Independent picture editors who handle sound on short films where the director requests and approves creative changes. An experienced sound designer can review output quality. Horror is the first audience because designed, non-realistic sound carries the genre: a presence, a machine, or a threat needs a signature that the audience learns and then dreads.
 
-https://apreddy-autobotz.github.io/GhostReel/
+## The Oramics Machine
 
-## Setup
+GhostReel resurrects the meaningful relationship between drawn marks and generated sound pioneered by Daphne Oram's Oramics machine. Oram's 1960s invention generated sound from painted waveforms and controlled parameters using marks on parallel film strips. GhostReel preserves this direct connection: user-editable waveforms actually shape the generated audio, and pitch and intensity curves directly control behavior through time.
 
+Learn more about the original Oramics machine at the [Science Museum](https://collection.sciencemuseumgroup.org.uk/objects/co8188395/oramics-machine).
+
+## How to Use It
+
+1. **Load a picture:** The app opens with a demo shot loaded. You can use your own 24 fps video or work with the provided examples.
+
+2. **Draw on the strips:** Each sound is three drawn strips - wave shape, pitch, and loudness. Click and drag on any strip to change the sound. The waveform strip tiles a single cycle; editing any tile edits the whole cycle.
+
+3. **Place the Hit marker:** Drag the red Hit line to the picture frame where the sound should land. When you drag Start or End, the Hit stays on its frame.
+
+4. **Save and reuse identities:** When you've designed a sound you like, save it as an identity. Click that identity to apply it to a different layer or scene with its own timing.
+
+5. **Export audio:** Click "Export Audio" to download a 48 kHz, 24-bit stereo WAV file that lines up with your picture from the first frame. The export includes automatic peak limiting if the mix exceeds 0.5 peak.
+
+## How It Was Built
+
+GhostReel was built with **Kiro**, an AI-powered development environment. The complete specification lives in `.kiro/specs/ghostreel-mvp/`, which Kiro used to generate the entire codebase.
+
+### Specification-Driven Development
+
+- **Requirements:** `.kiro/specs/ghostreel-mvp/requirements.md` defines every functional and non-functional requirement with traceable IDs
+- **Tasks:** `.kiro/specs/ghostreel-mvp/tasks.md` breaks the work into 67 sequential tasks, each referencing specific requirements
+- **User rules:** Four steering files in `.kiro/steering/` guide architectural decisions:
+  - `audio-timing.md` - Timeline conversions, curve-to-time mapping, fade envelopes
+  - `product.md` - Target user, job to be done, MVP boundaries
+  - `structure.md` - Component architecture, data model, state management
+  - `tech.md` - Stack choices, audio architecture, performance budgets
+
+### Property-Based Testing
+
+GhostReel includes 16 property-based tests using **fast-check** that validate universal correctness properties across randomized inputs:
+- Timeline conversions are reversible and consistent
+- Peak ceiling never clips below 0.5
+- Cue validity is enforced across all operations
+- Layer independence is preserved
+- Identity application round-trips preserve curves
+- Project serialization round-trips preserve data
+
+Run the full test suite with `npm test`. All 160+ tests must pass before any commit.
+
+## How Audio Stays In Sync
+
+GhostReel uses a single, deterministic render path for both playback and export:
+
+- **1 frame = 2000 samples** at 24 fps and 48 kHz
+- One pure function (`renderScene`) produces Float32Array output, testable in Node without Web Audio
+- Playback uses `AudioBufferSourceNode` starting at an offset matching `video.currentTime`
+- Drift detection and resync when audio/video diverge by more than 40ms
+- Export writes the same buffer that plays back - no separate export path means no sync bugs
+
+## Performance
+
+Measured on the development machine (Windows 11, Intel i7):
+
+- **10-second scene, 1 layer:** 222 ms
+- **60-second scene, 1 layer:** 1019 ms (target: <250 ms)
+- **60-second scene, 3 layers:** 2812 ms
+
+The 60-second single-layer render exceeds the 250ms budget. Performance optimization is planned for future releases. For now, use shorter scenes or accept the re-render delay when editing.
+
+## System Limits
+
+- **Maximum scene duration:** 60 seconds
+- **Frame rate:** 24 fps only (constant frame rate, confirmed by user)
+- **Maximum layers:** 3
+- **Platform:** Desktop browser (Chrome on Windows and macOS)
+- **Export format:** 48 kHz, 24-bit PCM, stereo WAV
+
+## Requirements Not Implemented
+
+All functional requirements from `requirements.md` are implemented in the final build. The following known limitations exist:
+
+- **Performance (REQ-H1.6):** One-layer 60-second render takes 1019 ms, exceeding the 250 ms target. This does not block the MVP but affects user experience during editing.
+- **User video support (REQ-B1.4):** The app supports loading user videos but does not persist them in saved projects. Projects with user videos must re-select the file on load.
+- **Accessibility (REQ-B2.3):** While keyboard navigation, aria-labels, and focus outlines are implemented, full WCAG compliance requires manual testing with assistive technologies and expert review.
+
+## Credits
+
+See [CREDITS.md](CREDITS.md) for a full list of external libraries and assets used in this project.
+
+## Development
+
+### Setup
 ```bash
 npm install
 npm run dev
 ```
 
-## Build
-
+### Build
 ```bash
 npm run build
 ```
 
-## Test
-
+### Test
 ```bash
 npm test
 ```
 
-## Performance
-
-Render time grows linearly with scene duration. Latest measurements at 48 kHz sample rate:
-
-- **10-second layer:** 96 ms
-- **60-second layer:** 384 ms (budget: 250 ms, currently exceeded)
-- **60-second scene with 3 layers:** 1097 ms
-
-Per-layer caching will meet the interactive editing budget by avoiding re-rendering of unedited layers. Caching does not speed up single-layer rendering.
-
-Test environment: Node.js with Vitest on Windows. Browser performance may differ.
-
-## Credits
-
-Inspired by [Daphne Oram's Oramics Machine](https://collection.sciencemuseumgroup.org.uk/objects/co8188395/oramics-machine)
-
 ## License
 
-MIT
+MIT License - see LICENSE file for details.
+
+---
+
+**Built with Kiro** | Specification-driven development with property-based testing

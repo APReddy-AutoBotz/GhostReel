@@ -8,6 +8,7 @@ import { cueFromIdentity, applyCueIdentity, identityFromCue } from '../engine/id
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
+import Tour from './Tour';
 import './AppShell.css';
 import { useRef, useEffect, useCallback, useState } from 'react';
 
@@ -27,6 +28,15 @@ export default function AppShell() {
   const [exportedFileInfo, setExportedFileInfo] = useState<{ sampleRate: number; channels: number; bitDepth: number; duration: number; buffer: Float32Array } | null>(null);
   const [verifyMessage, setVerifyMessage] = useState<string>('');
   const [projectMessage, setProjectMessage] = useState<string>('');
+  const [showTour, setShowTour] = useState(false);
+
+  // Check if tour should be shown on mount
+  useEffect(() => {
+    const tourSeen = sessionStorage.getItem('ghostreel_tour_seen');
+    if (!tourSeen) {
+      setShowTour(true);
+    }
+  }, []);
 
   // Sync playingRef with state
   useEffect(() => {
@@ -596,6 +606,15 @@ export default function AppShell() {
           >
             Engine Tests
           </button>
+
+          {/* Tour Button */}
+          <button
+            className="tour-button-header"
+            onClick={() => setShowTour(true)}
+            title="Show tour"
+          >
+            Tour
+          </button>
         </div>
       </div>
 
@@ -657,11 +676,19 @@ export default function AppShell() {
               key={index}
               className={`layer-control ${state.ui.selectedLayer === index ? 'selected' : ''}`}
               onClick={() => dispatch({ type: 'SET_SELECTED_LAYER', payload: index })}
+              role="button"
+              tabIndex={0}
+              aria-label={`Layer ${index + 1}${state.ui.selectedLayer === index ? ', selected' : ''}`}
             >
               <div className="layer-header">
-                <span>Layer {index + 1}</span>
+                <span>
+                  Layer {index + 1}
+                  {state.ui.selectedLayer === index && <span className="selected-indicator"> (Selected)</span>}
+                </span>
                 <button
                   className="mute-button"
+                  aria-pressed={layer.muted}
+                  aria-label={`${layer.muted ? 'Unmute' : 'Mute'} layer ${index + 1}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     dispatch({
@@ -676,15 +703,23 @@ export default function AppShell() {
                 </button>
               </div>
               <div className="layer-level">
-                <label>Level</label>
+                <label htmlFor={`level-${index}`}>Level</label>
                 <input
+                  id={`level-${index}`}
                   type="range"
                   min="0"
                   max="1"
                   step="0.01"
                   value={layer.level}
+                  aria-label={`Layer ${index + 1} level`}
                   onPointerDown={() => {
                     dispatch({ type: 'BEGIN_LEVEL_EDIT' });
+                  }}
+                  onKeyDown={(e) => {
+                    // Dispatch BEGIN_LEVEL_EDIT for arrow keys, Home, End, PageUp, PageDown
+                    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                      dispatch({ type: 'BEGIN_LEVEL_EDIT' });
+                    }
                   }}
                   onChange={(e) => {
                     dispatch({
@@ -830,6 +865,9 @@ export default function AppShell() {
           </div>
         </div>
       </div>
+
+      {/* Tour */}
+      {showTour && <Tour onClose={() => setShowTour(false)} />}
     </div>
   );
 }

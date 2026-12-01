@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import * as fc from 'fast-check';
-import { cueFromIdentity } from './identity';
+import { cueFromIdentity, identityFromCue } from './identity';
 import type { Identity, Cue } from '../types';
 
 // Feature: ghostreel-mvp, Property 16: Identity Editing Does Not Affect Existing Cues
@@ -73,84 +73,110 @@ describe('Identity Editing Isolation', () => {
     fc.assert(
       fc.property(
         identityArb,
-        identityArb,
         fc.integer({ min: 50, max: 500 }),
         fc.integer({ min: 200, max: 1440 }),
-        (originalIdentity: Identity, editedIdentity: Identity, playheadFrame: number, durationFrames: number) => {
-          // Create cue from original identity
-          const cue = cueFromIdentity(originalIdentity, playheadFrame, durationFrames);
+        (identity: Identity, playheadFrame: number, durationFrames: number) => {
+          // Create cue from identity
+          const cue = cueFromIdentity(identity, playheadFrame, durationFrames);
           if (!cue) return true; // Skip if cue doesn't fit
           
-          // Clone the cue data before "editing" the identity
-          const cueBefore = JSON.stringify({
-            waveform: cue.waveform,
-            pitch: cue.pitch,
-            intensity: cue.intensity,
-            recipeSettings: cue.recipeSettings,
-          });
+          // Deep clone the cue
+          const cueClone = JSON.parse(JSON.stringify(cue));
           
-          // Simulate editing the identity by replacing it with editedIdentity
-          // (In the real app, this would be UPDATE_IDENTITY action)
-          const modifiedIdentity: Identity = {
-            ...originalIdentity,
-            waveform: editedIdentity.waveform,
-            defaultPitch: editedIdentity.defaultPitch,
-            defaultIntensity: editedIdentity.defaultIntensity,
-            recipeSettings: editedIdentity.recipeSettings,
-          };
+          // Mutate the identity object in place
+          // Change y of every point on all three curves
+          identity.waveform.points.forEach(p => { p.y = p.y * 0.5; });
+          identity.defaultPitch.points.forEach(p => { p.y = p.y * 0.8; });
+          identity.defaultIntensity.points.forEach(p => { p.y = p.y * 0.6; });
           
-          // The cue should remain unchanged
-          const cueAfter = JSON.stringify({
-            waveform: cue.waveform,
-            pitch: cue.pitch,
-            intensity: cue.intensity,
-            recipeSettings: cue.recipeSettings,
-          });
+          // Push an extra point to each curve
+          identity.waveform.points.push({ x: 0.99, y: 0.5 });
+          identity.defaultPitch.points.push({ x: 0.99, y: 0.5 });
+          identity.defaultIntensity.points.push({ x: 0.99, y: 0.5 });
           
-          // Verify cue data is unchanged
-          return cueBefore === cueAfter;
+          // Change frequencyRange[0]
+          identity.recipeSettings.frequencyRange[0] = 50;
+          
+          // Change voices[0].ratio if voices exist
+          if (identity.recipeSettings.voices && identity.recipeSettings.voices.length > 0) {
+            identity.recipeSettings.voices[0].ratio = 2.5;
+          }
+          
+          // Verify cue is unchanged (deep equality with clone)
+          const cueAfter = JSON.stringify(cue);
+          const cueCloneStr = JSON.stringify(cueClone);
+          
+          return cueAfter === cueCloneStr;
         }
       ),
       { numRuns: 100 }
     );
   });
 
-  it('Property 16b: multiple cues from same identity remain independent', () => {
+  it('Property 16b: mutating cue does not affect identity', () => {
     fc.assert(
       fc.property(
         identityArb,
-        fc.integer({ min: 50, max: 200 }),
-        fc.integer({ min: 300, max: 500 }),
-        fc.integer({ min: 600, max: 1440 }),
-        (identity: Identity, playhead1: number, playhead2: number, durationFrames: number) => {
-          // Create two cues from the same identity
-          const cue1 = cueFromIdentity(identity, playhead1, durationFrames);
-          const cue2 = cueFromIdentity(identity, playhead2, durationFrames);
+        fc.integer({ min: 50, max: 500 }),
+        fc.integer({ min: 200, max: 1440 }),
+        (identity: Identity, playheadFrame: number, durationFrames: number) => {
+          // Clone identity before creating cue
+          const identityClone = JSON.parse(JSON.stringify(identity));
           
-          if (!cue1 || !cue2) return true; // Skip if either doesn't fit
+          // Create identity from cue (which internally creates a cue first)
+          const cue = cueFromIdentity(identity, playheadFrame, durationFrames);
+          if (!cue) return true; // Skip if doesn't fit
           
-          // Clone cue1 data
-          const cue1Before = JSON.stringify({
-            waveform: cue1.waveform,
-            pitch: cue1.pitch,
-            intensity: cue1.intensity,
-            recipeSettings: cue1.recipeSettings,
-          });
+          // Mutate the cue in place
+          cue.waveform.points.forEach(p => { p.y = p.y * 0.3; });
+          cue.pitch.points.forEach(p => { p.y = p.y * 0.7; });
+          cue.intensity.points.forEach(p => { p.y = p.y * 0.9; });
           
-          // Simulate editing cue2 by modifying its curves
-          cue2.waveform.points[0].y = 0.999;
-          cue2.pitch.points[0].y = 0.123;
-          cue2.intensity.points[0].y = 0.456;
+          cue.waveform.points.push({ x: 0.98, y: -0.5 });
+          cue.pitch.points.push({ x: 0.98, y: 0.3 });
+          cue.intensity.points.push({ x: 0.98, y: 0.7 });
           
-          // cue1 should remain unchanged
-          const cue1After = JSON.stringify({
-            waveform: cue1.waveform,
-            pitch: cue1.pitch,
-            intensity: cue1.intensity,
-            recipeSettings: cue1.recipeSettings,
-          });
+          cue.recipeSettings.frequencyRange[0] = 25;
           
-          return cue1Before === cue1After;
+          if (cue.recipeSettings.voices && cue.recipeSettings.voices.length > 0) {
+            cue.recipeSettings.voices[0].level = 0.123;
+          }
+          
+          // Verify identity is unchanged
+          const identityAfter = JSON.stringify(identity);
+          const identityCloneStr = JSON.stringify(identityClone);
+          
+          return identityAfter === identityCloneStr;
+        }
+      ),
+      { numRuns: 100 }
+    );
+  });
+
+  it('Property 16c: identityFromCue creates independent copy', () => {
+    fc.assert(
+      fc.property(
+        identityArb,
+        fc.integer({ min: 50, max: 500 }),
+        fc.integer({ min: 200, max: 1440 }),
+        (originalIdentity: Identity, playheadFrame: number, durationFrames: number) => {
+          // Create cue from original identity
+          const cue = cueFromIdentity(originalIdentity, playheadFrame, durationFrames);
+          if (!cue) return true;
+          
+          // Clone cue
+          const cueClone = JSON.parse(JSON.stringify(cue));
+          
+          // Create new identity from cue
+          const newIdentity = identityFromCue(cue, 'New Identity', 'new-id');
+          
+          // Mutate the new identity
+          newIdentity.waveform.points.forEach(p => { p.y = 0; });
+          newIdentity.defaultPitch.points.forEach(p => { p.y = 1; });
+          newIdentity.defaultIntensity.points.forEach(p => { p.y = 0.5; });
+          
+          // Verify cue is unchanged
+          return JSON.stringify(cue) === JSON.stringify(cueClone);
         }
       ),
       { numRuns: 100 }

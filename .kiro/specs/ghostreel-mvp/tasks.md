@@ -609,19 +609,19 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 16: Identity Editing Does Not Affect Existing Cues`
   - _Requirements: REQ-D2.3_
 
-- [ ] 63. Implement first-run tour
+- [x] 63. Implement first-run tour
   - Check sessionStorage.getItem('ghostreel_tour_seen')
   - If null, display dismissible 3-4 step tour
   - Tour points out: parallel strips, hit marker, export control
   - When dismissed, set sessionStorage flag
   - _Requirements: REQ-A2.1, REQ-A2.2, REQ-A2.3_
 
-- [ ] 64. Implement unsupported browser detection
+- [x] 64. Implement unsupported browser detection
   - Feature check: AudioContext, requestAnimationFrame, Float32Array, video MP4 support, OfflineAudioContext
   - If any missing, show: "GhostReel requires a modern browser. Tested on current Chrome for Windows and macOS."
   - _Requirements: REQ-H1.5_
 
-- [ ] 65. Add plain-language labels and accessibility
+- [x] 65. Add plain-language labels and accessibility
   - Label all controls with descriptive text
   - Ensure no state is shown by color alone
   - Add ARIA labels where appropriate
@@ -629,7 +629,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage G: Final Deployment
 
-- [ ] 66. Final deployment and verification
+- [x] 66. Final deployment and verification
   - Add asset credits file documenting all external assets used
   - README lists any requirement not implemented in final build
   - Add README sections for:

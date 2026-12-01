@@ -432,9 +432,26 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           // Draw message in area to the right of playhead when no cue
           ctx.fillStyle = '#9a9184';
           ctx.font = '14px sans-serif';
-          ctx.textAlign = 'center';
-          const messageX = width / 2 + (width / 4); // Center of right half
-          ctx.fillText('Choose a recipe on the right to add a sound to this layer', messageX, yOffset + STRIP_HEIGHT / 2);
+          
+          const message = 'Choose a recipe on the right to add a sound to this layer';
+          const messageWidth = ctx.measureText(message).width;
+          const availableWidth = (width / 2) - 24; // Right half minus 24px margin
+          
+          if (messageWidth > availableWidth) {
+            // Split into two lines
+            const line1 = 'Choose a recipe on the right to add';
+            const line2 = 'a sound to this layer';
+            ctx.textAlign = 'center';
+            const messageX = width / 2 + (width / 4);
+            ctx.fillText(line1, messageX, yOffset + STRIP_HEIGHT / 2 - 10);
+            ctx.fillText(line2, messageX, yOffset + STRIP_HEIGHT / 2 + 10);
+          } else {
+            // Draw on one line
+            ctx.textAlign = 'center';
+            const messageX = width / 2 + (width / 4);
+            ctx.fillText(message, messageX, yOffset + STRIP_HEIGHT / 2);
+          }
+          
           ctx.textAlign = 'left';
         }
         

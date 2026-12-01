@@ -34,7 +34,7 @@ export interface ProjectSnapshot {
 }
 
 // Action types
-type AppAction =
+export type AppAction =
   | { type: 'SET_PROJECT'; payload: Project }
   | { type: 'SET_ACTIVE_SCENE'; payload: number }
   | { type: 'BEGIN_LEVEL_EDIT' } // Push undo snapshot before level editing starts
@@ -79,7 +79,7 @@ function pushUndoSnapshot(state: AppState): AppState {
 }
 
 // Initial state
-function createInitialState(): AppState {
+export function createInitialState(): AppState {
   const recipes = getStarterRecipes();
   const tensionPulse = recipes[0]; // TENSION_PULSE
   
@@ -174,7 +174,7 @@ function createInitialState(): AppState {
 }
 
 // Reducer
-function appReducer(state: AppState, action: AppAction): AppState {
+export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'SET_PROJECT':
       return {

@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import * as fc from 'fast-check';
-import type { Scene, Cue, Layer } from '../types';
+import { appReducer, createInitialState, type AppAction } from '../context/AppContext';
+import type { Cue } from '../types';
 
 // Feature: ghostreel-mvp, Property 10: Layer Independence
 
@@ -58,82 +59,90 @@ const recipeSettingsArb = fc.record({
   ),
 });
 
-const cueArb = (durationFrames: number) =>
-  fc
-    .tuple(
-      fc.integer({ min: 0, max: durationFrames - 20 }),
-      fc.integer({ min: 1, max: 10 }),
-      fc.integer({ min: 1, max: 10 })
-    )
-    .chain(([start, hitOffset, endOffset]) => {
-      const hit = start + hitOffset;
-      const end = hit + endOffset;
-      if (end > durationFrames) return fc.constant(null);
-      
-      return fc.record({
-        identityId: fc.string({ minLength: 1, maxLength: 20 }),
-        startFrame: fc.constant(start),
-        hitFrame: fc.constant(hit),
-        endFrame: fc.constant(end),
-        waveform: curveArb,
-        pitch: curveArb,
-        intensity: curveArb,
-        recipeSettings: recipeSettingsArb,
-      });
-    })
-    .filter((cue): cue is Cue => cue !== null);
-
-const layerArb = (durationFrames: number) =>
-  fc.record({
-    cue: fc.option(cueArb(durationFrames), { nil: null }),
-    level: fc.double({ min: 0, max: 1, noNaN: true }).map(x => x === -0 ? 0 : x),
-    muted: fc.boolean(),
-    snapshot: fc.constant(null),
-  });
-
-const sceneArb = fc.record({
-  videoSource: fc.constant({ type: 'bundled' as const, name: 'test.mp4' }),
-  frameRate: fc.constant(24),
-  durationFrames: fc.integer({ min: 100, max: 1440 }),
-}).chain(({ videoSource, frameRate, durationFrames }) =>
-  fc.record({
-    videoSource: fc.constant(videoSource),
-    frameRate: fc.constant(frameRate),
-    durationFrames: fc.constant(durationFrames),
-    layers: fc.array(layerArb(durationFrames), { minLength: 3, maxLength: 3 }),
+const cueArb = fc
+  .tuple(
+    fc.integer({ min: 0, max: 170 }),
+    fc.integer({ min: 1, max: 10 }),
+    fc.integer({ min: 1, max: 10 })
+  )
+  .chain(([start, hitOffset, endOffset]) => {
+    const hit = start + hitOffset;
+    const end = hit + endOffset;
+    if (end > 192) return fc.constant(null);
+    
+    return fc.record({
+      identityId: fc.string({ minLength: 1, maxLength: 20 }),
+      startFrame: fc.constant(start),
+      hitFrame: fc.constant(hit),
+      endFrame: fc.constant(end),
+      waveform: curveArb,
+      pitch: curveArb,
+      intensity: curveArb,
+      recipeSettings: recipeSettingsArb,
+    });
   })
-);
+  .filter((cue): cue is Cue => cue !== null);
 
 describe('Layer Independence', () => {
   it('Property 10: editing one layer leaves other layers unchanged', () => {
     fc.assert(
-      fc.property(sceneArb, cueArb(1440), (scene: Scene, newCue: Cue) => {
-        // Choose a layer to edit (layer 1)
-        const editLayerIndex = 1;
-        const otherLayerIndices = [0, 2];
-        
-        // Clone other layers before edit
-        const otherLayersBefore = otherLayerIndices.map(i => JSON.stringify(scene.layers[i]));
-        
-        // Simulate editing layer 1's cue
-        const editedScene: Scene = {
-          ...scene,
-          layers: scene.layers.map((layer, i) =>
-            i === editLayerIndex ? { ...layer, cue: newCue } : layer
-          ),
-        };
-        
-        // Verify other layers unchanged
-        const otherLayersAfter = otherLayerIndices.map(i => JSON.stringify(editedScene.layers[i]));
-        
-        for (let i = 0; i < otherLayerIndices.length; i++) {
-          if (otherLayersBefore[i] !== otherLayersAfter[i]) {
-            return false;
+      fc.property(
+        fc.integer({ min: 0, max: 2 }), // Which layer to edit
+        fc.oneof(
+          fc.constant('UPDATE_CUE' as const),
+          fc.constant('CLEAR_CUE' as const),
+          fc.constant('UPDATE_LAYER' as const)
+        ),
+        cueArb,
+        fc.double({ min: 0, max: 1, noNaN: true }).map(x => x === -0 ? 0 : x),
+        (editLayerIndex, actionType, newCue, newLevel) => {
+          // Start from initial state
+          const initialState = createInitialState();
+          const scene = initialState.project.scenes[0];
+          
+          // Clone other layers before edit
+          const otherLayerIndices = [0, 1, 2].filter(i => i !== editLayerIndex);
+          const otherLayersBefore = otherLayerIndices.map(i => JSON.stringify(scene.layers[i]));
+          
+          // Dispatch edit action
+          let action: AppAction;
+          if (actionType === 'UPDATE_CUE') {
+            action = {
+              type: 'UPDATE_CUE',
+              sceneIndex: 0,
+              layerIndex: editLayerIndex,
+              cue: newCue,
+            };
+          } else if (actionType === 'CLEAR_CUE') {
+            action = {
+              type: 'CLEAR_CUE',
+              sceneIndex: 0,
+              layerIndex: editLayerIndex,
+            };
+          } else {
+            action = {
+              type: 'UPDATE_LAYER',
+              sceneIndex: 0,
+              layerIndex: editLayerIndex,
+              layer: { level: newLevel },
+            };
           }
+          
+          const newState = appReducer(initialState, action);
+          const editedScene = newState.project.scenes[0];
+          
+          // Verify other layers unchanged
+          const otherLayersAfter = otherLayerIndices.map(i => JSON.stringify(editedScene.layers[i]));
+          
+          for (let i = 0; i < otherLayerIndices.length; i++) {
+            if (otherLayersBefore[i] !== otherLayersAfter[i]) {
+              return false;
+            }
+          }
+          
+          return true;
         }
-        
-        return true;
-      }),
+      ),
       { numRuns: 100 }
     );
   });

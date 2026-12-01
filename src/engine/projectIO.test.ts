@@ -155,20 +155,20 @@ describe('Project I/O', () => {
     }
   });
 
-  it('removes invalid cue where startFrame >= hitFrame after clamping', () => {
+  it('removes cue with startFrame past scene end', () => {
     const project = {
       version: '1.0',
       identityShelf: [],
       scenes: [{
         videoSource: { type: 'bundled', name: 'shot1.mp4' },
         frameRate: 24,
-        durationFrames: 50, // Very short scene
+        durationFrames: 50,
         layers: [{
           cue: {
             identityId: 'test',
-            startFrame: 48,
-            hitFrame: 49,
-            endFrame: 100, // Way beyond scene duration
+            startFrame: 100, // Past scene end
+            hitFrame: 110,
+            endFrame: 120,
             waveform: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], interpolation: 'linear' },
             pitch: { points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }], interpolation: 'linear' },
             intensity: { points: [{ x: 0, y: 0 }, { x: 0.5, y: 1 }, { x: 1, y: 0 }], interpolation: 'linear' },
@@ -193,16 +193,115 @@ describe('Project I/O', () => {
     
     expect(result.success).toBe(true);
     if (result.success) {
-      // After clamping: start=48, hit=49, end=50
-      // Then validation: 48 < 49 < 50 is valid, so cue should NOT be null
-      // Let's test a different case where it really becomes invalid
+      // After clamping startFrame to 49, hitFrame to 49+1=50, but that violates hitFrame < endFrame
+      expect(result.project.scenes[0].layers[0].cue).toBeNull();
+    }
+  });
+
+  it('removes cue with no hitFrame', () => {
+    const project = {
+      version: '1.0',
+      identityShelf: [],
+      scenes: [{
+        videoSource: { type: 'bundled', name: 'shot1.mp4' },
+        frameRate: 24,
+        durationFrames: 192,
+        layers: [{
+          cue: {
+            identityId: 'test',
+            startFrame: 10,
+            // hitFrame missing
+            endFrame: 50,
+            waveform: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], interpolation: 'linear' },
+            pitch: { points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }], interpolation: 'linear' },
+            intensity: { points: [{ x: 0, y: 0 }, { x: 0.5, y: 1 }, { x: 1, y: 0 }], interpolation: 'linear' },
+            recipeSettings: {
+              frequencyRange: [100, 1000],
+              gainRange: [0, 1],
+            },
+          },
+          level: 0.8,
+          muted: false,
+          snapshot: null,
+        },
+        { cue: null, level: 0.8, muted: false, snapshot: null },
+        { cue: null, level: 0.8, muted: false, snapshot: null },
+        ],
+      }],
+      activeSceneIndex: 0,
+    };
+    
+    const json = JSON.stringify(project);
+    const result = parseProject(json);
+    
+    expect(result.success).toBe(true);
+    if (result.success) {
+      // hitFrame undefined is not an integer, so cue should be removed
+      expect(result.project.scenes[0].layers[0].cue).toBeNull();
+    }
+  });
+
+  it('keeps cue with endFrame clamped to durationFrames', () => {
+    const project = {
+      version: '1.0',
+      identityShelf: [],
+      scenes: [{
+        videoSource: { type: 'bundled', name: 'shot1.mp4' },
+        frameRate: 24,
+        durationFrames: 100,
+        layers: [{
+          cue: {
+            identityId: 'test',
+            startFrame: 10,
+            hitFrame: 50,
+            endFrame: 200, // Beyond scene end
+            waveform: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], interpolation: 'linear' },
+            pitch: { points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }], interpolation: 'linear' },
+            intensity: { points: [{ x: 0, y: 0 }, { x: 0.5, y: 1 }, { x: 1, y: 0 }], interpolation: 'linear' },
+            recipeSettings: {
+              frequencyRange: [100, 1000],
+              gainRange: [0, 1],
+            },
+          },
+          level: 0.8,
+          muted: false,
+          snapshot: null,
+        },
+        { cue: null, level: 0.8, muted: false, snapshot: null },
+        { cue: null, level: 0.8, muted: false, snapshot: null },
+        ],
+      }],
+      activeSceneIndex: 0,
+    };
+    
+    const json = JSON.stringify(project);
+    const result = parseProject(json);
+    
+    expect(result.success).toBe(true);
+    if (result.success) {
       const cue = result.project.scenes[0].layers[0].cue;
       expect(cue).not.toBeNull();
       if (cue) {
-        expect(cue.startFrame).toBe(48);
-        expect(cue.hitFrame).toBe(49);
-        expect(cue.endFrame).toBe(50);
+        expect(cue.startFrame).toBe(10);
+        expect(cue.hitFrame).toBe(50);
+        expect(cue.endFrame).toBe(100); // Clamped to durationFrames
       }
+    }
+  });
+
+  it('rejects parseProject with null', () => {
+    const result = parseProject('null');
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe('Invalid project: expected an object');
+    }
+  });
+
+  it('rejects parseProject with array', () => {
+    const result = parseProject('[]');
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe('Invalid project: expected an object');
     }
   });
 });
