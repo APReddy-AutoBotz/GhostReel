@@ -27,9 +27,9 @@ describe('AppContext', () => {
     const layer0 = scene.layers[0];
     expect(layer0.cue).not.toBeNull();
     expect(layer0.cue?.identityId).toBe('starter-tension-pulse');
-    expect(layer0.cue?.startFrame).toBe(48);
-    expect(layer0.cue?.hitFrame).toBe(96);
-    expect(layer0.cue?.endFrame).toBe(144);
+    expect(layer0.cue?.startFrame).toBe(12);
+    expect(layer0.cue?.hitFrame).toBe(48);
+    expect(layer0.cue?.endFrame).toBe(96);
     expect(layer0.level).toBe(1.0);
     expect(layer0.muted).toBe(false);
     
@@ -301,7 +301,7 @@ describe('AppContext', () => {
     expect(result.current.state.project.activeSceneIndex).toBe(0);
     const scene0Layer0InitialCue = result.current.state.project.scenes[0].layers[0].cue;
     expect(scene0Layer0InitialCue).not.toBeNull();
-    expect(scene0Layer0InitialCue?.hitFrame).toBe(96);
+    expect(scene0Layer0InitialCue?.hitFrame).toBe(48);
 
     // Switch to scene 1
     act(() => {
@@ -318,6 +318,6 @@ describe('AppContext', () => {
     // Verify scene 0's cue is still there with the same hit frame
     const scene0Layer0FinalCue = result.current.state.project.scenes[0].layers[0].cue;
     expect(scene0Layer0FinalCue).not.toBeNull();
-    expect(scene0Layer0FinalCue?.hitFrame).toBe(96);
+    expect(scene0Layer0FinalCue?.hitFrame).toBe(48);
   });
 });

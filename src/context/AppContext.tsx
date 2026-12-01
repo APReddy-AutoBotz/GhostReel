@@ -84,12 +84,12 @@ export function createInitialState(): AppState {
   const tensionPulse = recipes[0]; // TENSION_PULSE
   
   // Create starter cue with TENSION_PULSE recipe
-  // Timing: startFrame=48, hitFrame=96, endFrame=144 (frames 2-6 in 8-second clip)
+  // Timing: startFrame=12, hitFrame=48, endFrame=96 (Hit visible on initial view)
   const starterCue: Cue = {
     identityId: tensionPulse.id,
-    startFrame: 48,
-    hitFrame: 96,
-    endFrame: 144,
+    startFrame: 12,
+    hitFrame: 48,
+    endFrame: 96,
     waveform: { ...tensionPulse.waveform },
     pitch: { ...tensionPulse.defaultPitch },
     intensity: { ...tensionPulse.defaultIntensity },

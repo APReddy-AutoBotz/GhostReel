@@ -2,6 +2,10 @@
 
 **GhostReel** is a browser-based sound design tool for picture editors working on horror and genre short films. Create designed sound cues by drawing waveforms, pitch, and loudness curves, synchronize them to specific picture frames, and export audio that lines up with your edit from the first frame.
 
+## Live Demo
+
+**[https://apreddy-autobotz.github.io/GhostReel/](https://apreddy-autobotz.github.io/GhostReel/)**
+
 ## Who It's For
 
 Independent picture editors who handle sound on short films where the director requests and approves creative changes. An experienced sound designer can review output quality. Horror is the first audience because designed, non-realistic sound carries the genre: a presence, a machine, or a threat needs a signature that the audience learns and then dreads.
@@ -40,15 +44,15 @@ GhostReel was built with **Kiro**, an AI-powered development environment. The co
 
 ### Property-Based Testing
 
-GhostReel includes 16 property-based tests using **fast-check** that validate universal correctness properties across randomized inputs:
+GhostReel includes 29 property-based tests using **fast-check** that validate universal correctness properties across randomized inputs:
 - Timeline conversions are reversible and consistent
-- Peak ceiling never clips below 0.5
+- The mixed output never exceeds a peak of 0.5
 - Cue validity is enforced across all operations
 - Layer independence is preserved
 - Identity application round-trips preserve curves
 - Project serialization round-trips preserve data
 
-Run the full test suite with `npm test`. All 160+ tests must pass before any commit.
+Run the full test suite with `npm test`. All 178 tests must pass before any commit.
 
 ## How Audio Stays In Sync
 
@@ -62,13 +66,20 @@ GhostReel uses a single, deterministic render path for both playback and export:
 
 ## Performance
 
-Measured on the development machine (Windows 11, Intel i7):
+Render time depends on the length of the cue, not the scene. Only the edited layer is re-rendered when you make changes.
 
-- **10-second scene, 1 layer:** 222 ms
-- **60-second scene, 1 layer:** 1019 ms (target: <250 ms)
-- **60-second scene, 3 layers:** 2812 ms
+Measured on Windows 10.0.26300, Node.js 24.22.1:
 
-The 60-second single-layer render exceeds the 250ms budget. Performance optimization is planned for future releases. For now, use shorter scenes or accept the re-render delay when editing.
+**Typical 4-second cues:**
+- Tension Pulse: 561 ms
+- Energy Build and Release: 489 ms  
+- Stylized Presence: 684 ms
+
+**Worst-case full 60-second cues:**
+- 60-second scene, 1 layer: 1831 ms (exceeds 250 ms budget)
+- 60-second scene, 3 layers: 7555 ms
+
+A cue filling the full 60 seconds exceeds the 250 ms budget with 1831 ms render time. Typical 4-second cues render in under 700 ms.
 
 ## System Limits
 
@@ -82,7 +93,7 @@ The 60-second single-layer render exceeds the 250ms budget. Performance optimiza
 
 All functional requirements from `requirements.md` are implemented in the final build. The following known limitations exist:
 
-- **Performance (REQ-H1.6):** One-layer 60-second render takes 1019 ms, exceeding the 250 ms target. This does not block the MVP but affects user experience during editing.
+- **Performance (REQ-H1.6):** Cues filling the full 60-second scene take 1831 ms to render, exceeding the 250 ms target. Typical 4-second cues render in under 700 ms. This does not block the MVP but affects user experience when editing very long cues.
 - **User video support (REQ-B1.4):** The app supports loading user videos but does not persist them in saved projects. Projects with user videos must re-select the file on load.
 - **Accessibility (REQ-B2.3):** While keyboard navigation, aria-labels, and focus outlines are implemented, full WCAG compliance requires manual testing with assistive technologies and expert review.
 

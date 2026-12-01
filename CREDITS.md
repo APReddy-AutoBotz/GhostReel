@@ -5,52 +5,82 @@
 GhostReel is built using the following open-source libraries:
 
 ### Core Framework
-- **React** (v18.3.1) - MIT License
+- **React** (18.3.1) - MIT License
   - A JavaScript library for building user interfaces
   - https://reactjs.org/
 
-- **React DOM** (v18.3.1) - MIT License
+- **React DOM** (18.3.1) - MIT License
   - React package for working with the DOM
   - https://reactjs.org/
 
 ### Build Tools
-- **Vite** (v6.4.6) - MIT License
+- **Vite** (6.0.1) - MIT License
   - Next generation frontend tooling
   - https://vitejs.dev/
 
-- **TypeScript** (v5.7.3) - Apache-2.0 License
+- **TypeScript** (5.6.2) - Apache-2.0 License
   - Typed superset of JavaScript
   - https://www.typescriptlang.org/
 
+- **@vitejs/plugin-react** (4.3.4) - MIT License
+  - Official Vite plugin for React
+  - https://github.com/vitejs/vite-plugin-react
+
+### Audio Processing
+- **fft.js** (4.0.4) - MIT License
+  - Fast Fourier Transform library for JavaScript
+  - https://github.com/indutny/fft.js
+
 ### Testing
-- **Vitest** (v2.1.9) - MIT License
+- **Vitest** (2.1.5) - MIT License
   - A blazing fast unit test framework powered by Vite
   - https://vitest.dev/
 
-- **@testing-library/react** (v16.1.0) - MIT License
+- **@testing-library/react** (16.3.3) - MIT License
   - Simple and complete React DOM testing utilities
   - https://testing-library.com/react
 
-- **@testing-library/user-event** (v14.5.2) - MIT License
-  - Fire events the same way the user does
-  - https://testing-library.com/docs/user-event/intro
+- **@testing-library/jest-dom** (6.9.1) - MIT License
+  - Custom jest matchers to test the state of the DOM
+  - https://github.com/testing-library/jest-dom
 
-- **jsdom** (v25.0.1) - MIT License
+- **jsdom** (31.0.1) - MIT License
   - A JavaScript implementation of web standards for Node.js
   - https://github.com/jsdom/jsdom
 
-- **fast-check** (v3.24.4) - MIT License
+- **fast-check** (3.23.1) - MIT License
   - Property based testing framework for JavaScript/TypeScript
   - https://fast-check.dev/
 
 ### Linting
-- **ESLint** (v9.18.0) - MIT License
+- **ESLint** (9.15.0) - MIT License
   - Pluggable linting utility for JavaScript and JSX
   - https://eslint.org/
 
-- **@typescript-eslint/eslint-plugin** (v8.19.1) - MIT License
+- **@typescript-eslint/eslint-plugin** (8.15.0) - MIT License
   - TypeScript plugin for ESLint
   - https://typescript-eslint.io/
+
+- **@typescript-eslint/parser** (8.15.0) - MIT License
+  - TypeScript parser for ESLint
+  - https://typescript-eslint.io/
+
+- **eslint-plugin-react-hooks** (5.0.0) - MIT License
+  - ESLint rules for React Hooks
+  - https://reactjs.org/docs/hooks-rules.html
+
+- **eslint-plugin-react-refresh** (0.4.14) - MIT License
+  - Validate that your components can safely be updated with Fast Refresh
+  - https://github.com/ArnaudBarre/eslint-plugin-react-refresh
+
+### Type Definitions
+- **@types/react** (18.3.12) - MIT License
+  - TypeScript definitions for React
+  - https://www.npmjs.com/package/@types/react
+
+- **@types/react-dom** (18.3.1) - MIT License
+  - TypeScript definitions for React DOM
+  - https://www.npmjs.com/package/@types/react-dom
 
 ## Assets
 

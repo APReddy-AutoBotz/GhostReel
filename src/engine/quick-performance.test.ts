@@ -3,6 +3,7 @@
 
 import { describe, it } from 'vitest';
 import { renderLayer, renderScene } from './synthesis';
+import { getStarterRecipes } from '../data/recipes';
 import type { Scene, Layer, Cue, Curve } from '../types';
 
 function generateCurve(numPoints: number, yRange: [number, number] = [0, 1]): Curve {
@@ -87,5 +88,46 @@ describe('Quick Render Performance', () => {
     console.log(`\n=== THREE-LAYER SCENE PERFORMANCE ===`);
     console.log(`Duration: 60 seconds (1440 frames)`);
     console.log(`Render time: ${renderTime.toFixed(2)} ms`);
+  });
+
+  it('measures typical 4-second cues with starter recipes', () => {
+    const recipes = getStarterRecipes();
+    
+    console.log(`\n=== TYPICAL 4-SECOND CUE PERFORMANCE ===`);
+    
+    recipes.forEach((recipe) => {
+      const cue: Cue = {
+        identityId: recipe.id,
+        startFrame: 0,
+        hitFrame: 48, // 2 seconds
+        endFrame: 96, // 4 seconds total
+        waveform: recipe.waveform,
+        pitch: recipe.defaultPitch,
+        intensity: recipe.defaultIntensity,
+        recipeSettings: recipe.recipeSettings,
+      };
+      
+      const layer: Layer = {
+        cue,
+        level: 0.8,
+        muted: false,
+        snapshot: null,
+      };
+      
+      // Create scene with 60-second duration but only 4-second cue
+      const scene: Scene = {
+        videoSource: { type: 'bundled', name: 'test' },
+        frameRate: 24,
+        durationFrames: 1440, // 60 seconds
+        layers: [layer, { cue: null, level: 0.8, muted: false, snapshot: null }, { cue: null, level: 0.8, muted: false, snapshot: null }],
+      };
+      
+      const startTime = performance.now();
+      renderScene(scene, 48000);
+      const endTime = performance.now();
+      const renderTime = endTime - startTime;
+      
+      console.log(`${recipe.name}: ${renderTime.toFixed(2)} ms`);
+    });
   });
 });

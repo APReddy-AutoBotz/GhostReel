@@ -1,4 +1,4 @@
-﻿/* GhostReel - Film Strip Aesthetic */
+/* GhostReel - Film Strip Aesthetic */
 
 .app-shell {
   display: flex;
@@ -213,7 +213,7 @@ input[type="range"] {
 }
 
 /* Test Page Button */
-.test-page-button {
+.test-page-button, .tour-button-header {
   padding: 6px 12px;
   background-color: #2a2a2a;
   color: #c8c5c0;
@@ -223,7 +223,7 @@ input[type="range"] {
   font-size: 11px;
 }
 
-.test-page-button:hover {
+.test-page-button:hover, .tour-button-header:hover {
   background-color: #3a3a3a;
 }
 
@@ -657,18 +657,18 @@ button:focus-visible,
 input[type="range"]:focus-visible,
 input[type="text"]:focus-visible,
 .layer-control:focus-visible {
-  outline: 2px solid #e89c31;
+  outline: 2px solid #d4a257;
   outline-offset: 2px;
 }
 
 /* Selected layer indicator */
 .layer-control.selected {
-  border-color: #e89c31;
+  border-color: #d4a257;
 }
 
 .selected-indicator {
   font-size: 11px;
-  color: #e89c31;
+  color: #d4a257;
   font-weight: bold;
 }
 

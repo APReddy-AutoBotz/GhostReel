@@ -7,6 +7,7 @@ interface TourProps {
 
 export default function Tour({ onClose }: TourProps) {
   const [currentStep, setCurrentStep] = useState(0);
+  const [cardPosition, setCardPosition] = useState<React.CSSProperties>({});
 
   const steps = [
     {
@@ -56,6 +57,95 @@ export default function Tour({ onClose }: TourProps) {
     onClose();
   }, [onClose]);
 
+  // Calculate card position based on highlighted element
+  const getCardPosition = useCallback(() => {
+    const element = document.querySelector(currentStepData.highlightSelector);
+    if (!element) return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
+
+    const rect = element.getBoundingClientRect();
+    const margin = 12;
+    const cardWidth = 320;
+    const cardHeight = 200; // Approximate
+
+    let top = 0;
+    let left = 0;
+    let transform = '';
+
+    // Position card to the right of the element if possible, otherwise above
+    if (currentStepData.id === 'strips' || currentStepData.id === 'hit-line') {
+      // Place to the right, vertically centered
+      top = rect.top + rect.height / 2;
+      left = rect.right + 16;
+      transform = 'translateY(-50%)';
+      
+      // Keep card in viewport
+      if (left + cardWidth > window.innerWidth - margin) {
+        // Not enough space on right, place on left
+        left = rect.left - cardWidth - 16;
+      }
+      if (top - cardHeight / 2 < margin) {
+        top = margin + cardHeight / 2;
+      }
+      if (top + cardHeight / 2 > window.innerHeight - margin) {
+        top = window.innerHeight - margin - cardHeight / 2;
+      }
+    } else if (currentStepData.id === 'recipes') {
+      // Place to the left of the shelf
+      top = rect.top + rect.height / 2;
+      left = rect.left - 16;
+      transform = 'translate(-100%, -50%)';
+      
+      // Keep in viewport
+      if (left - cardWidth < margin) {
+        // Not enough space on left, place on right
+        left = rect.right + 16;
+        transform = 'translateY(-50%)';
+      }
+      if (top - cardHeight / 2 < margin) {
+        top = margin + cardHeight / 2;
+      }
+      if (top + cardHeight / 2 > window.innerHeight - margin) {
+        top = window.innerHeight - margin - cardHeight / 2;
+      }
+    } else if (currentStepData.id === 'export') {
+      // Place below the export button
+      top = rect.bottom + 8;
+      left = rect.left + rect.width / 2;
+      transform = 'translateX(-50%)';
+      
+      // Keep in viewport
+      if (top + cardHeight > window.innerHeight - margin) {
+        // Not enough space below, place above
+        top = rect.top - 8;
+        transform = 'translate(-50%, -100%)';
+      }
+      if (left - cardWidth / 2 < margin) {
+        left = margin + cardWidth / 2;
+      }
+      if (left + cardWidth / 2 > window.innerWidth - margin) {
+        left = window.innerWidth - margin - cardWidth / 2;
+      }
+    }
+
+    return {
+      top: `${top}px`,
+      left: `${left}px`,
+      transform,
+    };
+  }, [currentStepData]);
+
+  // Update card position when step changes or window resizes
+  useEffect(() => {
+    const updatePosition = () => {
+      setCardPosition(getCardPosition());
+    };
+    
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    
+    return () => window.removeEventListener('resize', updatePosition);
+  }, [getCardPosition]);
+
   // Handle Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -83,45 +173,9 @@ export default function Tour({ onClose }: TourProps) {
     };
   }, [currentStepData.highlightSelector]);
 
-  // Calculate card position based on highlighted element
-  const getCardPosition = () => {
-    const element = document.querySelector(currentStepData.highlightSelector);
-    if (!element) return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
-
-    const rect = element.getBoundingClientRect();
-
-    // Position card to the right of the element if possible, otherwise above
-    if (currentStepData.id === 'strips' || currentStepData.id === 'hit-line') {
-      // Place to the right, vertically centered
-      return {
-        top: `${rect.top + rect.height / 2}px`,
-        left: `${rect.right + 16}px`,
-        transform: 'translateY(-50%)',
-      };
-    } else if (currentStepData.id === 'recipes') {
-      // Place to the left of the shelf
-      return {
-        top: `${rect.top + rect.height / 2}px`,
-        left: `${rect.left - 16}px`,
-        transform: 'translate(-100%, -50%)',
-      };
-    } else if (currentStepData.id === 'export') {
-      // Place below the export button
-      return {
-        top: `${rect.bottom + 8}px`,
-        left: `${rect.left + rect.width / 2}px`,
-        transform: 'translateX(-50%)',
-      };
-    }
-
-    return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
-  };
-
-  const cardStyle = getCardPosition();
-
   return (
     <div className="tour-overlay">
-      <div className="tour-card" style={cardStyle}>
+      <div className="tour-card" style={cardPosition}>
         <div className="tour-card-header">
           <h3>{currentStepData.title}</h3>
           <span className="tour-step-indicator">
