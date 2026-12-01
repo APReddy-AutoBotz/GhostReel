@@ -1,4 +1,4 @@
-﻿import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { evaluateCurve } from '../engine/curves';
 import { frameToSample, timeToFrame, frameSeekTime } from '../engine/timeline';
@@ -94,13 +94,13 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const width = viewport.canvasWidth;
     
     // Background
-    ctx.fillStyle = '#cfc8ba';
+    ctx.fillStyle = '#14110e';
     ctx.fillRect(0, 0, width, height);
 
     // Draw second ticks
     ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#c8c5c0';
+    ctx.fillStyle = '#9a9184';
     ctx.font = '10px sans-serif';
     
     const startTime = viewport.centerTime - 3;
@@ -173,7 +173,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const FRAME_DURATION = 1 / 24; // seconds per frame
     const HOLE_INTERVAL = 4 * FRAME_DURATION; // every 4 frames
     
-    ctx.fillStyle = '#0a0a0a';
+    ctx.fillStyle = '#cfc8ba';
     
     const startTime = viewport.centerTime - 3;
     const endTime = viewport.centerTime + 3;
@@ -375,7 +375,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
     const viewport = createViewport(width, video.currentTime);
 
-    ctx.fillStyle = '#0a0a0a';
+    ctx.fillStyle = '#cfc8ba';
     
     // Calculate dynamic strip height
     const canvasHeightPx = height / devicePixelRatio;

@@ -21,6 +21,7 @@ export default function AppShell() {
   
   const [newIdentityName, setNewIdentityName] = useState('');
   const [exportMessage, setExportMessage] = useState<string>('');
+  const [snapshotSavedLayer, setSnapshotSavedLayer] = useState<number | null>(null);
   const [exportedFileInfo, setExportedFileInfo] = useState<{ sampleRate: number; channels: number; bitDepth: number; duration: number; buffer: Float32Array } | null>(null);
   const [verifyMessage, setVerifyMessage] = useState<string>('');
 
@@ -415,13 +416,13 @@ export default function AppShell() {
         // Check for mismatches
         const expectedDuration = activeScene ? activeScene.durationFrames / 24 : 0;
         if (headerInfo.sampleRate !== 48000) {
-          message += ' ⚠️ Expected 48000Hz';
+          message += ' ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Expected 48000Hz';
         }
         if (headerInfo.channelCount !== 2) {
-          message += ' ⚠️ Expected 2 channels';
+          message += ' ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Expected 2 channels';
         }
         if (Math.abs(headerInfo.durationSeconds - expectedDuration) > 0.1) {
-          message += ` ⚠️ Expected ${expectedDuration.toFixed(2)}s`;
+          message += ` ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¯ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Expected ${expectedDuration.toFixed(2)}s`;
         }
         
         // Decode audio using Web Audio
@@ -567,7 +568,7 @@ export default function AppShell() {
 
           {/* Export Verification */}
           <button
-            className="verify-button"
+            className="export-button"
             onClick={handleLoadExportedFile}
             disabled={!activeScene}
             title="Load exported WAV file for verification"
@@ -691,7 +692,7 @@ export default function AppShell() {
               </div>
               {layer.cue && (
                 <div className="layer-cue-info">
-                  <p>Cue: Frame {layer.cue.startFrame} → {layer.cue.hitFrame} → {layer.cue.endFrame}</p>
+                  <p>Cue: Frame {layer.cue.startFrame} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ {layer.cue.hitFrame} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ {layer.cue.endFrame}</p>
                   <p className="hit-position">Hit: Frame {layer.cue.hitFrame} (Sample {layer.cue.hitFrame * 2000})</p>
                   <button
                     className="clear-cue-button"
@@ -707,7 +708,26 @@ export default function AppShell() {
                   >
                     Clear cue
                   </button>
+                  <button
+                    className="save-snapshot-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dispatch({
+                        type: 'SAVE_LAYER_SNAPSHOT',
+                        sceneIndex: state.project.activeSceneIndex,
+                        layerIndex: index,
+                      });
+                      dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+                      setSnapshotSavedLayer(index);
+                      setTimeout(() => setSnapshotSavedLayer(null), 3000);
+                    }}
+                  >
+                    Save snapshot
+                  </button>
                 </div>
+              )}
+              {snapshotSavedLayer === index && (
+                <div className="snapshot-saved-message">Snapshot saved</div>
               )}
               {layer.snapshot && (
                 <div className="comparison-controls">
