@@ -4,6 +4,8 @@ import FFT from 'fft.js';
 import { renderScene, renderLayer, mixAndApplyCeiling, renderCue, cueGainAtSample, buildWavetables } from './synthesis';
 import { frameToSample } from './timeline';
 import type { Scene, Layer, Cue, Curve, Point } from '../types';
+import { TENSION_PULSE, ENERGY_BUILD, STYLIZED_PRESENCE } from '../data/recipes';
+
 
 const curveArb = fc.record({
   points: fc.array(
@@ -476,6 +478,45 @@ describe('mixAndApplyCeiling', () => {
     
     expect(result.reductionDb).toBe(0);
   });
+
+describe('Starter Recipe Peak Levels', () => {
+  it('should produce reductionDb=0 for each starter recipe as single layer at level 1.0', () => {
+    const recipes = [TENSION_PULSE, ENERGY_BUILD, STYLIZED_PRESENCE];
+    const durationFrames = 1200; // 50 seconds at 24 fps
+    
+    for (const recipe of recipes) {
+      // Create cue from recipe (60 frame duration: start=100, hit=130, end=160)
+      const cue: Cue = {
+        identityId: recipe.id,
+        startFrame: 100,
+        hitFrame: 130,
+        endFrame: 160,
+        waveform: recipe.waveform,
+        pitch: recipe.defaultPitch,
+        intensity: recipe.defaultIntensity,
+        recipeSettings: recipe.recipeSettings,
+      };
+      
+      const scene: Scene = {
+        videoSource: { type: 'bundled', name: 'test.mp4' },
+        frameRate: 24,
+        durationFrames,
+        layers: [
+          {
+            cue,
+            level: 1.0,
+            muted: false,
+            snapshot: null,
+          },
+        ],
+      };
+      
+      const result = renderScene(scene, 48000);
+      
+      expect(result.reductionDb).toBe(0);
+    }
+  });
+});
 });
 
 describe('cueGainAtSample', () => {
