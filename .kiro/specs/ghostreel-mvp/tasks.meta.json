@@ -222,6 +222,51 @@
         "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
         "timestamp": 1795964614701
       }
+    ],
+    "27. Implement WAV encoder": [
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796099773913
+      },
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796099980915
+      }
+    ],
+    "28. Implement WAV header parser and add property test": [
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796099981510
+      }
+    ],
+    "29. Create three starter recipe templates": [
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796099981961
+      },
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796101170576
+      }
+    ],
+    "31. Measure and record render performance": [
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796101169701
+      }
+    ],
+    "30. Create enhanced test page for engine": [
+      {
+        "executionId": "272e2555-d34b-412c-abbd-7b732b2c4917",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796101170356
+      }
     ]
   }
 }

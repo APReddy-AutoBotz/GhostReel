@@ -239,14 +239,14 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Render Test 2: Audio Peak Near Hit Sample`
   - _Requirements: REQ-C1.4, REQ-B1.5_
 
-- [ ] 27. Implement WAV encoder
+- [x] 27. Implement WAV encoder
   - Implement `encodeWAV(samples: Float32Array, sampleRate: number): Blob` in `src/engine/wav.ts`
   - Convert mono Float32Array to stereo 24-bit PCM (both channels carry same signal)
   - Write WAV header with correct format, sample rate, bit depth, channel count
   - Return Blob with MIME type 'audio/wav'
   - _Requirements: REQ-G1.7, REQ-G1.8_
 
-- [ ] 28. Implement WAV header parser and add property test
+- [x] 28. Implement WAV header parser and add property test
   - Implement `parseWavHeader(data: ArrayBuffer)` in `src/engine/wav.ts`
   - Extract sample rate, channel count, bit depth, and duration from WAV header
   - Return object with parsed values
@@ -256,7 +256,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property: WAV Encode-Parse Round Trip`
   - _Requirements: REQ-G1.7, REQ-G1.8_
 
-- [ ] 29. Create three starter recipe templates
+- [x] 29. Create three starter recipe templates
   - Create `src/data/recipes.ts`
   - Define three recipes with Identity format:
     - **Tension Pulse:** Triangle-ish waveform, low pitch (60-220 Hz), peak at hit intensity
@@ -265,7 +265,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Each recipe has waveform curve, default pitch/intensity curves, and recipe settings
   - _Requirements: REQ-B2.1_
 
-- [ ] 30. Create enhanced test page for engine
+- [x] 30. Create enhanced test page for engine
   - Create `src/TestPage.tsx` with:
     - Canvas for drawing waveform curve
     - Controls to select and audition each of the three starter recipes as full cues with waveform, pitch, and intensity
@@ -276,7 +276,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Verify sound plays and WAV downloads for all three recipes
   - _Requirements: REQ-B1.6, REQ-G1.1, REQ-B2.1_
 
-- [ ] 31. Measure and record render performance
+- [x] 31. Measure and record render performance
   - Create test scene with 60 seconds (1440 frames), 3 layers with cues
   - Measure time for renderLayer call for one layer
   - Measure time for renderScene call for three layers
