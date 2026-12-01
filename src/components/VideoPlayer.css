@@ -1,9 +1,9 @@
-.video-player {
+﻿.video-player {
   display: flex;
   flex-direction: column;
   width: 100%;
-  background-color: #1a1a1a;
-  border-bottom: 2px solid #333;
+  background-color: #121212;
+  border-bottom: 2px solid #1a1a1a;
 }
 
 .video-controls {
@@ -11,8 +11,8 @@
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  background-color: #252525;
-  border-bottom: 1px solid #333;
+  background-color: #1a1a1a;
+  border-bottom: 1px solid #1a1a1a;
 }
 
 .video-selection {
@@ -24,9 +24,9 @@
 .video-selection button,
 .file-select-button {
   padding: 8px 16px;
-  background-color: #3a3a3a;
-  color: #fff;
-  border: 1px solid #555;
+  background-color: #1a1a1a;
+  color: #f4f1ed;
+  border: 1px solid #3a3a3a;
   border-radius: 4px;
   cursor: pointer;
   font-size: 14px;
@@ -35,12 +35,12 @@
 
 .video-selection button:hover,
 .file-select-button:hover {
-  background-color: #4a4a4a;
+  background-color: #3a3a3a;
 }
 
 .video-selection button:active,
 .file-select-button:active {
-  background-color: #2a2a2a;
+  background-color: #1a1a1a;
 }
 
 .file-select-button {
@@ -51,19 +51,19 @@
   display: flex;
   gap: 16px;
   align-items: center;
-  color: #ccc;
+  color: #c8c5c0;
   font-size: 14px;
 }
 
 .video-name {
   font-weight: 600;
-  color: #fff;
+  color: #f4f1ed;
 }
 
 .frame-display,
 .time-display {
   font-family: 'Courier New', monospace;
-  color: #aaa;
+  color: #c8c5c0;
 }
 
 .video-container {
@@ -104,9 +104,9 @@
 
 .video-error button {
   padding: 6px 12px;
-  background-color: #3a3a3a;
-  color: #fff;
-  border: 1px solid #555;
+  background-color: #1a1a1a;
+  color: #f4f1ed;
+  border: 1px solid #3a3a3a;
   border-radius: 4px;
   cursor: pointer;
   font-size: 12px;
@@ -114,7 +114,7 @@
 }
 
 .video-error button:hover {
-  background-color: #4a4a4a;
+  background-color: #3a3a3a;
 }
 
 /* Frame Rate Confirmation Dialog */
@@ -132,8 +132,8 @@
 }
 
 .frame-rate-dialog {
-  background-color: #2a2a2a;
-  border: 2px solid #555;
+  background-color: #1a1a1a;
+  border: 2px solid #3a3a3a;
   border-radius: 8px;
   padding: 24px;
   max-width: 500px;
@@ -142,13 +142,13 @@
 
 .frame-rate-dialog h3 {
   margin: 0 0 16px 0;
-  color: #fff;
+  color: #f4f1ed;
   font-size: 20px;
 }
 
 .frame-rate-dialog p {
   margin: 0 0 12px 0;
-  color: #ccc;
+  color: #c8c5c0;
   font-size: 14px;
   line-height: 1.5;
 }
@@ -182,7 +182,7 @@
 
 .confirm-button {
   background-color: #4a7a4a;
-  color: #fff;
+  color: #f4f1ed;
 }
 
 .confirm-button:hover {
@@ -190,10 +190,11 @@
 }
 
 .cancel-button {
-  background-color: #3a3a3a;
-  color: #fff;
+  background-color: #1a1a1a;
+  color: #f4f1ed;
 }
 
 .cancel-button:hover {
-  background-color: #4a4a4a;
+  background-color: #3a3a3a;
 }
+

@@ -94,13 +94,13 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const width = viewport.canvasWidth;
     
     // Background
-    ctx.fillStyle = '#1a1a1a';
+    ctx.fillStyle = '#0a0a0a';
     ctx.fillRect(0, 0, width, height);
 
     // Draw second ticks
-    ctx.strokeStyle = '#444';
+    ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#888';
+    ctx.fillStyle = '#c8c5c0';
     ctx.font = '10px sans-serif';
     
     const startTime = viewport.centerTime - 3;
@@ -119,9 +119,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     // Draw cue markers on timeline if selected layer has cue
     if (cue) {
       const markers = [
-        { frame: cue.startFrame, color: '#FF9800', label: 'Start' },
-        { frame: cue.hitFrame, color: '#F44336', label: 'Hit' },
-        { frame: cue.endFrame, color: '#9C27B0', label: 'End' },
+        { frame: cue.startFrame, color: '#c8c5c0', label: 'Start' },
+        { frame: cue.hitFrame, color: '#c41e3a', label: 'Hit' },
+        { frame: cue.endFrame, color: '#c8c5c0', label: 'End' },
       ];
 
       markers.forEach(marker => {
@@ -160,7 +160,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const tileWidthPx = 120;
     const tileWidthTime = tileWidthPx / viewport.pixelsPerSecond;
     
-    ctx.strokeStyle = '#4CAF50';
+    ctx.strokeStyle = '#f4f1ed';
     ctx.lineWidth = 2;
     
     // Draw tiles
@@ -209,7 +209,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
     
-    ctx.strokeStyle = '#2196F3';
+    ctx.strokeStyle = '#f4f1ed';
     ctx.lineWidth = 2;
     ctx.beginPath();
     
@@ -248,9 +248,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const height = STRIP_HEIGHT * 3;
     
     const markers = [
-      { frame: cue.startFrame, color: '#FF9800', label: 'Start', type: 'start' as const },
-      { frame: cue.hitFrame, color: '#F44336', label: 'Hit', type: 'hit' as const },
-      { frame: cue.endFrame, color: '#9C27B0', label: 'End', type: 'end' as const },
+      { frame: cue.startFrame, color: '#c8c5c0', label: 'Start', type: 'start' as const },
+      { frame: cue.hitFrame, color: '#c41e3a', label: 'Hit', type: 'hit' as const },
+      { frame: cue.endFrame, color: '#c8c5c0', label: 'End', type: 'end' as const },
     ];
 
     markers.forEach(marker => {
@@ -296,7 +296,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
     const viewport = createViewport(width, video.currentTime);
 
-    ctx.fillStyle = '#1a1a1a';
+    ctx.fillStyle = '#0a0a0a';
     ctx.fillRect(0, 0, width, height);
 
     const selectedLayerIndex = currentState.ui.selectedLayer;
@@ -312,18 +312,18 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const cue = layer.cue;
         
         // Background
-        ctx.fillStyle = '#2a2a2a';
+        ctx.fillStyle = '#121212';
         ctx.fillRect(0, yOffset, width, STRIP_HEIGHT * 3);
         
         // Waveform strip
-        ctx.fillStyle = '#2a2a2a';
+        ctx.fillStyle = '#121212';
         ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.strokeStyle = '#444';
+        ctx.strokeStyle = '#2a2a2a';
         ctx.lineWidth = 1;
         ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#aaa';
+        ctx.fillStyle = '#f4f1ed';
         ctx.font = '12px sans-serif';
-        ctx.fillText('WAVEFORM', 5, yOffset + 15);
+        ctx.fillText('Wave shape', 5, yOffset + 15);
         
         const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -332,11 +332,11 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         // Pitch strip
         yOffset += STRIP_HEIGHT;
-        ctx.fillStyle = '#2a2a2a';
+        ctx.fillStyle = '#121212';
         ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
         ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#aaa';
-        ctx.fillText('PITCH', 5, yOffset + 15);
+        ctx.fillStyle = '#f4f1ed';
+        ctx.fillText('Pitch', 5, yOffset + 15);
         
         const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -345,11 +345,11 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         // Intensity strip
         yOffset += STRIP_HEIGHT;
-        ctx.fillStyle = '#2a2a2a';
+        ctx.fillStyle = '#121212';
         ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
         ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#aaa';
-        ctx.fillText('INTENSITY', 5, yOffset + 15);
+        ctx.fillStyle = '#f4f1ed';
+        ctx.fillText('Loudness', 5, yOffset + 15);
         
         const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -362,12 +362,12 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         yOffset += STRIP_HEIGHT;
       } else {
         // Summary row
-        ctx.fillStyle = '#222';
+        ctx.fillStyle = '#0f0f0f';
         ctx.fillRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
-        ctx.strokeStyle = '#333';
+        ctx.strokeStyle = '#1a1a1a';
         ctx.lineWidth = 1;
         ctx.strokeRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
-        ctx.fillStyle = '#888';
+        ctx.fillStyle = '#c8c5c0';
         ctx.font = '10px sans-serif';
         ctx.fillText(`Layer ${layerIndex + 1}`, 5, yOffset + SUMMARY_ROW_HEIGHT / 2 + 3);
         
@@ -386,7 +386,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     });
 
     // Draw fixed center playhead
-    ctx.strokeStyle = '#ff4444';
+    ctx.strokeStyle = '#c41e3a';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(width / 2, 0);
