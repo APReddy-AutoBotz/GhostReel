@@ -70,16 +70,16 @@ Render time depends on the length of the cue, not the scene. Only the edited lay
 
 Measured on Windows 10.0.26300, Node.js 24.22.1:
 
-**Typical 4-second cues:**
-- Tension Pulse: 561 ms
-- Energy Build and Release: 489 ms  
-- Stylized Presence: 684 ms
+**Typical 4-second cues in a 60-second scene:**
+- Tension Pulse: 156 ms
+- Energy Build and Release: 126 ms  
+- Stylized Presence: 184 ms
 
 **Worst-case full 60-second cues:**
-- 60-second scene, 1 layer: 1831 ms (exceeds 250 ms budget)
-- 60-second scene, 3 layers: 7555 ms
+- 60-second scene, 1 layer: 671 ms (exceeds 250 ms budget)
+- 60-second scene, 3 layers: 1956 ms
 
-A cue filling the full 60 seconds exceeds the 250 ms budget with 1831 ms render time. Typical 4-second cues render in under 700 ms.
+A cue filling the full 60 seconds exceeds the 250 ms budget with 671 ms render time. Typical 4-second cues render in under 200 ms.
 
 ## System Limits
 
@@ -93,7 +93,7 @@ A cue filling the full 60 seconds exceeds the 250 ms budget with 1831 ms render 
 
 All functional requirements from `requirements.md` are implemented in the final build. The following known limitations exist:
 
-- **Performance (REQ-H1.6):** Cues filling the full 60-second scene take 1831 ms to render, exceeding the 250 ms target. Typical 4-second cues render in under 700 ms. This does not block the MVP but affects user experience when editing very long cues.
+- **Performance (REQ-H1.6):** Cues filling the full 60-second scene take 671 ms to render, exceeding the 250 ms target. Typical 4-second cues render in under 200 ms. This does not block the MVP but affects user experience when editing very long cues.
 - **User video support (REQ-B1.4):** The app supports loading user videos but does not persist them in saved projects. Projects with user videos must re-select the file on load.
 - **Accessibility (REQ-B2.3):** While keyboard navigation, aria-labels, and focus outlines are implemented, full WCAG compliance requires manual testing with assistive technologies and expert review.
 

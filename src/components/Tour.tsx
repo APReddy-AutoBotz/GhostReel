@@ -5,46 +5,51 @@ interface TourProps {
   onClose: () => void;
 }
 
+const TOUR_STEPS = [
+  {
+    id: 'strips',
+    title: 'Drawn Strips',
+    content: 'Each sound is three drawn strips: wave shape, pitch and loudness. Draw on a strip to change the sound.',
+    highlightSelector: '.strip-canvas',
+  },
+  {
+    id: 'hit-line',
+    title: 'Hit Line',
+    content: 'The red Hit line is the picture frame the sound lands on. Drag Start or End and the Hit stays on its frame.',
+    highlightSelector: '.strip-canvas', // Hit marker is on canvas
+  },
+  {
+    id: 'recipes',
+    title: 'Recipes',
+    content: 'Click a recipe to add a sound at the playhead.',
+    highlightSelector: '.identity-shelf',
+  },
+  {
+    id: 'export',
+    title: 'Export Audio',
+    content: 'Export a WAV that lines up with your picture from the first frame.',
+    highlightSelector: '.export-button',
+  },
+];
+
 export default function Tour({ onClose }: TourProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [cardPosition, setCardPosition] = useState<React.CSSProperties>({});
 
-  const steps = [
-    {
-      id: 'strips',
-      title: 'Drawn Strips',
-      content: 'Each sound is three drawn strips: wave shape, pitch and loudness. Draw on a strip to change the sound.',
-      highlightSelector: '.strip-canvas',
-    },
-    {
-      id: 'hit-line',
-      title: 'Hit Line',
-      content: 'The red Hit line is the picture frame the sound lands on. Drag Start or End and the Hit stays on its frame.',
-      highlightSelector: '.strip-canvas', // Hit marker is on canvas
-    },
-    {
-      id: 'recipes',
-      title: 'Recipes',
-      content: 'Click a recipe to add a sound at the playhead.',
-      highlightSelector: '.identity-shelf',
-    },
-    {
-      id: 'export',
-      title: 'Export Audio',
-      content: 'Export a WAV that lines up with your picture from the first frame.',
-      highlightSelector: '.export-button',
-    },
-  ];
+  const currentStepData = TOUR_STEPS[currentStep];
 
-  const currentStepData = steps[currentStep];
+  const handleClose = useCallback(() => {
+    sessionStorage.setItem('ghostreel_tour_seen', 'true');
+    onClose();
+  }, [onClose]);
 
   const handleNext = useCallback(() => {
-    if (currentStep < steps.length - 1) {
+    if (currentStep < TOUR_STEPS.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
       handleClose();
     }
-  }, [currentStep, steps.length]);
+  }, [currentStep, handleClose]);
 
   const handleBack = useCallback(() => {
     if (currentStep > 0) {
@@ -52,13 +57,8 @@ export default function Tour({ onClose }: TourProps) {
     }
   }, [currentStep]);
 
-  const handleClose = useCallback(() => {
-    sessionStorage.setItem('ghostreel_tour_seen', 'true');
-    onClose();
-  }, [onClose]);
-
   // Calculate card position based on highlighted element
-  const getCardPosition = useCallback(() => {
+  const getCardPosition = () => {
     const element = document.querySelector(currentStepData.highlightSelector);
     if (!element) return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' };
 
@@ -132,19 +132,28 @@ export default function Tour({ onClose }: TourProps) {
       left: `${left}px`,
       transform,
     };
-  }, [currentStepData]);
+  };
 
   // Update card position when step changes or window resizes
   useEffect(() => {
     const updatePosition = () => {
-      setCardPosition(getCardPosition());
+      const newPosition = getCardPosition();
+      setCardPosition(prev => {
+        // Only update if position values changed
+        if (prev.top !== newPosition.top || 
+            prev.left !== newPosition.left || 
+            prev.transform !== newPosition.transform) {
+          return newPosition;
+        }
+        return prev;
+      });
     };
     
     updatePosition();
     window.addEventListener('resize', updatePosition);
     
     return () => window.removeEventListener('resize', updatePosition);
-  }, [getCardPosition]);
+  }, [currentStep]); // Only depend on currentStep
 
   // Handle Escape key
   useEffect(() => {
@@ -179,7 +188,7 @@ export default function Tour({ onClose }: TourProps) {
         <div className="tour-card-header">
           <h3>{currentStepData.title}</h3>
           <span className="tour-step-indicator">
-            {currentStep + 1} of {steps.length}
+            {currentStep + 1} of {TOUR_STEPS.length}
           </span>
         </div>
         <p className="tour-card-content">{currentStepData.content}</p>
@@ -193,7 +202,7 @@ export default function Tour({ onClose }: TourProps) {
             Skip tour
           </button>
           <button onClick={handleNext} className="tour-button tour-button-next">
-            {currentStep < steps.length - 1 ? 'Next' : 'Done'}
+            {currentStep < TOUR_STEPS.length - 1 ? 'Next' : 'Done'}
           </button>
         </div>
       </div>

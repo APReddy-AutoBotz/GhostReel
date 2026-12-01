@@ -101,4 +101,27 @@ describe('Tour', () => {
     expect(sessionStorage.getItem('ghostreel_tour_seen')).toBe('true');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('does not cause infinite re-render loop', async () => {
+    // Add a strip-canvas element for getBoundingClientRect
+    const stripCanvas = document.createElement('div');
+    stripCanvas.className = 'strip-canvas';
+    document.body.appendChild(stripCanvas);
+    
+    // Spy on getBoundingClientRect
+    const getBoundingRectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    
+    const onClose = vi.fn();
+    render(<Tour onClose={onClose} />);
+    
+    // Wait one tick
+    await new Promise(resolve => setTimeout(resolve, 0));
+    
+    // Should be called a reasonable number of times (< 10)
+    // Initial render + positioning + highlight effects
+    expect(getBoundingRectSpy.mock.calls.length).toBeLessThan(10);
+    
+    getBoundingRectSpy.mockRestore();
+    document.body.removeChild(stripCanvas);
+  });
 });
