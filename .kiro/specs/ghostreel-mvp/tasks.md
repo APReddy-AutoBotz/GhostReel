@@ -579,7 +579,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage F: Property Tests and Polish
 
-- [ ] 60. Write property test for layer independence
+- [x] 60. Write property test for layer independence
   - **Property 10: Layer Independence**
   - **Validates: Requirements REQ-C2.4, REQ-C3.6**
   - For any scene with multiple layers, editing one layer's cue leaves all other layers' cue data and settings unchanged
@@ -590,7 +590,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 10: Layer Independence`
   - _Requirements: REQ-C2.4, REQ-C3.6_
 
-- [ ] 61. Write property test for identity application round trip
+- [x] 61. Write property test for identity application round trip
   - **Property 9: Identity Application Round Trip**
   - **Validates: Requirements REQ-D1.4, REQ-D2.1**
   - For any saved identity, applying it to a cue and then saving that cue's waveform as a new identity produces equivalent curve points
@@ -600,7 +600,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 9: Identity Application Round Trip`
   - _Requirements: REQ-D1.4, REQ-D2.1_
 
-- [ ] 62. Write property test for identity editing isolation
+- [x] 62. Write property test for identity editing isolation
   - **Property 16: Identity Editing Does Not Affect Existing Cues**
   - **Validates: Requirements REQ-D2.3**
   - For any cue created from an identity, subsequently editing and re-saving that identity leaves the existing cue's curves unchanged

@@ -37,6 +37,7 @@ export interface ProjectSnapshot {
 type AppAction =
   | { type: 'SET_PROJECT'; payload: Project }
   | { type: 'SET_ACTIVE_SCENE'; payload: number }
+  | { type: 'BEGIN_LEVEL_EDIT' } // Push undo snapshot before level editing starts
   | { type: 'UPDATE_LAYER'; sceneIndex: number; layerIndex: number; layer: Partial<import('../types').Layer> }
   | { type: 'UPDATE_CUE'; sceneIndex: number; layerIndex: number; cue: Cue }
   | { type: 'CLEAR_CUE'; sceneIndex: number; layerIndex: number }
@@ -56,10 +57,26 @@ type AppAction =
   | { type: 'DISMISS_CREDIT_NOTE' }
   | { type: 'TOGGLE_TEST_PAGE' }
   | { type: 'UNDO' }
-  | { type: 'REDO' }
-  | { type: 'PUSH_UNDO_SNAPSHOT' };
+  | { type: 'REDO' };
 
 const MAX_UNDO_STACK_SIZE = 50;
+
+// Helper: Push current project onto undo stack
+function pushUndoSnapshot(state: AppState): AppState {
+  const snapshot: ProjectSnapshot = {
+    project: JSON.parse(JSON.stringify(state.project)),
+    timestamp: Date.now(),
+  };
+  const newUndoStack = [...state.undoStack, snapshot];
+  if (newUndoStack.length > MAX_UNDO_STACK_SIZE) {
+    newUndoStack.shift();
+  }
+  return {
+    ...state,
+    undoStack: newUndoStack,
+    redoStack: [], // Clear redo stack on new action
+  };
+}
 
 // Initial state
 function createInitialState(): AppState {
@@ -190,44 +207,58 @@ function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case 'BEGIN_LEVEL_EDIT': {
+      // Push snapshot once at start of level editing
+      return pushUndoSnapshot(state);
+    }
+
     case 'UPDATE_CUE': {
-      const scenes = [...state.project.scenes];
+      // Push undo snapshot BEFORE edit
+      const stateWithUndo = pushUndoSnapshot(state);
+      
+      const scenes = [...stateWithUndo.project.scenes];
       const scene = { ...scenes[action.sceneIndex] };
       const layers = [...scene.layers];
       layers[action.layerIndex] = { ...layers[action.layerIndex], cue: action.cue };
       scene.layers = layers;
       scenes[action.sceneIndex] = scene;
       return {
-        ...state,
+        ...stateWithUndo,
         project: {
-          ...state.project,
+          ...stateWithUndo.project,
           scenes,
         },
       };
     }
 
     case 'CLEAR_CUE': {
-      const scenes = [...state.project.scenes];
+      // Push undo snapshot BEFORE edit
+      const stateWithUndo = pushUndoSnapshot(state);
+      
+      const scenes = [...stateWithUndo.project.scenes];
       const scene = { ...scenes[action.sceneIndex] };
       const layers = [...scene.layers];
       layers[action.layerIndex] = { ...layers[action.layerIndex], cue: null };
       scene.layers = layers;
       scenes[action.sceneIndex] = scene;
       return {
-        ...state,
+        ...stateWithUndo,
         project: {
-          ...state.project,
+          ...stateWithUndo.project,
           scenes,
         },
       };
     }
 
     case 'ADD_IDENTITY': {
+      // Push undo snapshot BEFORE edit
+      const stateWithUndo = pushUndoSnapshot(state);
+      
       return {
-        ...state,
+        ...stateWithUndo,
         project: {
-          ...state.project,
-          identityShelf: [...state.project.identityShelf, action.payload],
+          ...stateWithUndo.project,
+          identityShelf: [...stateWithUndo.project.identityShelf, action.payload],
         },
       };
     }
@@ -253,11 +284,15 @@ function appReducer(state: AppState, action: AppAction): AppState {
         console.warn('Cannot delete starter recipe');
         return state;
       }
+      
+      // Push undo snapshot BEFORE edit
+      const stateWithUndo = pushUndoSnapshot(state);
+      
       return {
-        ...state,
+        ...stateWithUndo,
         project: {
-          ...state.project,
-          identityShelf: state.project.identityShelf.filter(id => id.id !== action.identityId),
+          ...stateWithUndo.project,
+          identityShelf: stateWithUndo.project.identityShelf.filter(id => id.id !== action.identityId),
         },
       };
     }
@@ -333,14 +368,20 @@ function appReducer(state: AppState, action: AppAction): AppState {
       const layer = layers[action.layerIndex];
       
       if (layer.cue) {
-        layers[action.layerIndex] = { ...layer, snapshot: JSON.parse(JSON.stringify(layer.cue)) };
-        scene.layers = layers;
-        scenes[action.sceneIndex] = scene;
+        // Push undo snapshot BEFORE edit
+        const stateWithUndo = pushUndoSnapshot(state);
+        
+        const scenesWithUndo = [...stateWithUndo.project.scenes];
+        const sceneWithUndo = { ...scenesWithUndo[action.sceneIndex] };
+        const layersWithUndo = [...sceneWithUndo.layers];
+        layersWithUndo[action.layerIndex] = { ...layersWithUndo[action.layerIndex], snapshot: JSON.parse(JSON.stringify(layer.cue)) };
+        sceneWithUndo.layers = layersWithUndo;
+        scenesWithUndo[action.sceneIndex] = sceneWithUndo;
         return {
-          ...state,
+          ...stateWithUndo,
           project: {
-            ...state.project,
-            scenes,
+            ...stateWithUndo.project,
+            scenes: scenesWithUndo,
           },
         };
       }
@@ -382,22 +423,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
           showTestPage: !state.ui.showTestPage,
         },
       };
-
-    case 'PUSH_UNDO_SNAPSHOT': {
-      const snapshot: ProjectSnapshot = {
-        project: JSON.parse(JSON.stringify(state.project)),
-        timestamp: Date.now(),
-      };
-      const newUndoStack = [...state.undoStack, snapshot];
-      if (newUndoStack.length > MAX_UNDO_STACK_SIZE) {
-        newUndoStack.shift();
-      }
-      return {
-        ...state,
-        undoStack: newUndoStack,
-        redoStack: [], // Clear redo stack on new action
-      };
-    }
 
     case 'UNDO': {
       if (state.undoStack.length === 0) return state;

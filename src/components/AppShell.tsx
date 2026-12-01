@@ -4,6 +4,7 @@ import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
 import { encodeWAV, parseWavHeader } from '../engine/wav';
 import { serializeProject, parseProject } from '../engine/projectIO';
+import { cueFromIdentity, applyCueIdentity, identityFromCue } from '../engine/identity';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
@@ -31,6 +32,41 @@ export default function AppShell() {
   useEffect(() => {
     playingRef.current = state.playback.isPlaying;
   }, [state.playback.isPlaying]);
+
+  // Keyboard shortcuts: Ctrl/Cmd+Z for undo, Ctrl/Cmd+Shift+Z and Ctrl+Y for redo
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Skip if focus is in text input
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        return;
+      }
+
+      const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const ctrlOrCmd = isMac ? e.metaKey : e.ctrlKey;
+
+      // Undo: Ctrl/Cmd+Z (without shift)
+      if (ctrlOrCmd && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        if (canUndo) {
+          dispatch({ type: 'UNDO' });
+        }
+        return;
+      }
+
+      // Redo: Ctrl/Cmd+Shift+Z or Ctrl+Y
+      if ((ctrlOrCmd && e.key === 'z' && e.shiftKey) || (e.ctrlKey && e.key === 'y')) {
+        e.preventDefault();
+        if (canRedo) {
+          dispatch({ type: 'REDO' });
+        }
+        return;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [canUndo, canRedo, dispatch]);
 
 
   // Helper: Get scene with snapshot swapped if comparison active
@@ -161,106 +197,28 @@ export default function AppShell() {
     const layerIndex = state.ui.selectedLayer;
     const layer = activeScene.layers[layerIndex];
     
+    let newCue: import('../types').Cue | null;
+    
     if (layer.cue) {
       // Layer HAS cue: preserve start/hit/end, replace waveform/pitch/intensity/recipeSettings ONLY
-      const newCue: import('../types').Cue = {
-        identityId: identity.id,
-        startFrame: layer.cue.startFrame,
-        hitFrame: layer.cue.hitFrame,
-        endFrame: layer.cue.endFrame,
-        waveform: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        pitch: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        intensity: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        recipeSettings: {
-          frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
-          gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
-          voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
-          pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
-          vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
-        },
-      };
-      
-      dispatch({
-        type: 'UPDATE_CUE',
-        sceneIndex: state.project.activeSceneIndex,
-        layerIndex,
-        cue: newCue,
-      });
+      newCue = applyCueIdentity(layer.cue, identity);
     } else {
       // EMPTY layer: create cue, 48-frame lead-in + 48-frame tail, at playhead
       const playheadFrame = state.playback.currentFrame;
-      const leadInDuration = 48; // frames (2 seconds)
-      const tailDuration = 48; // frames (2 seconds)
+      newCue = cueFromIdentity(identity, playheadFrame, activeScene.durationFrames);
       
-      let startFrame = playheadFrame - leadInDuration;
-      let hitFrame = playheadFrame;
-      let endFrame = playheadFrame + tailDuration;
-      
-      // Adjust if out of bounds (shift to fit, keeping valid)
-      if (startFrame < 0) {
-        startFrame = 0;
-        hitFrame = leadInDuration;
-        endFrame = leadInDuration + tailDuration;
-      }
-      
-      if (endFrame > activeScene.durationFrames) {
-        endFrame = activeScene.durationFrames;
-        hitFrame = endFrame - tailDuration;
-        startFrame = hitFrame - leadInDuration;
-      }
-      
-      // Ensure validity (edge case: scene too short)
-      if (startFrame < 0 || startFrame >= hitFrame || hitFrame >= endFrame) {
+      if (!newCue) {
         console.warn('Cannot fit cue in scene at current playhead position');
         return;
       }
-      
-      // Create new cue from identity
-      const newCue: import('../types').Cue = {
-        identityId: identity.id,
-        startFrame,
-        hitFrame,
-        endFrame,
-        waveform: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        pitch: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        intensity: {
-          interpolation: 'linear' as const,
-          points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
-        },
-        recipeSettings: {
-          frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
-          gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
-          voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
-          pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
-          vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
-        },
-      };
-      
-      dispatch({
-        type: 'UPDATE_CUE',
-        sceneIndex: state.project.activeSceneIndex,
-        layerIndex,
-        cue: newCue,
-      });
     }
     
-    // Push undo snapshot
-    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+    dispatch({
+      type: 'UPDATE_CUE',
+      sceneIndex: state.project.activeSceneIndex,
+      layerIndex,
+      cue: newCue,
+    });
   }, [activeScene, state.project, state.ui.selectedLayer, state.playback.currentFrame, dispatch]);
 
   // Handle save as identity
@@ -272,34 +230,11 @@ export default function AppShell() {
     const layer = activeScene.layers[layerIndex];
     if (!layer.cue) return;
     
-    // Create new identity from current cue
-    const newIdentity: import('../types').Identity = {
-      id: `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      name: newIdentityName.trim(),
-      waveform: {
-        interpolation: 'linear' as const,
-        points: Array.from(layer.cue.waveform.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      defaultPitch: {
-        interpolation: 'linear' as const,
-        points: Array.from(layer.cue.pitch.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      defaultIntensity: {
-        interpolation: 'linear' as const,
-        points: Array.from(layer.cue.intensity.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      recipeSettings: {
-        frequencyRange: [layer.cue.recipeSettings.frequencyRange[0], layer.cue.recipeSettings.frequencyRange[1]],
-        gainRange: [layer.cue.recipeSettings.gainRange[0], layer.cue.recipeSettings.gainRange[1]],
-        voices: layer.cue.recipeSettings.voices ? Array.from(layer.cue.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
-        pulse: layer.cue.recipeSettings.pulse ? { startHz: layer.cue.recipeSettings.pulse.startHz, hitHz: layer.cue.recipeSettings.pulse.hitHz, depth: layer.cue.recipeSettings.pulse.depth } : undefined,
-        vibrato: layer.cue.recipeSettings.vibrato ? { hz: layer.cue.recipeSettings.vibrato.hz, cents: layer.cue.recipeSettings.vibrato.cents } : undefined,
-      },
-    };
+    const id = `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const newIdentity = identityFromCue(layer.cue, newIdentityName.trim(), id);
     
     dispatch({ type: 'ADD_IDENTITY', payload: newIdentity });
     setNewIdentityName('');
-    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [activeScene, state.ui.selectedLayer, newIdentityName, dispatch]);
 
   // Handle duplicate identity
@@ -307,32 +242,22 @@ export default function AppShell() {
     const identity = state.project.identityShelf.find(id => id.id === identityId);
     if (!identity) return;
     
-    const duplicatedIdentity: import('../types').Identity = {
-      id: `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      name: `${identity.name} (copy)`,
-      waveform: {
-        interpolation: 'linear' as const,
-        points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      defaultPitch: {
-        interpolation: 'linear' as const,
-        points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      defaultIntensity: {
-        interpolation: 'linear' as const,
-        points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
-      },
-      recipeSettings: {
-        frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
-        gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
-        voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
-        pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
-        vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
-      },
+    const newId = `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    // Create a temporary cue to use identityFromCue, then convert back
+    const tempCue: import('../types').Cue = {
+      identityId: identity.id,
+      startFrame: 0,
+      hitFrame: 48,
+      endFrame: 96,
+      waveform: identity.waveform,
+      pitch: identity.defaultPitch,
+      intensity: identity.defaultIntensity,
+      recipeSettings: identity.recipeSettings,
     };
     
+    const duplicatedIdentity = identityFromCue(tempCue, `${identity.name} (copy)`, newId);
+    
     dispatch({ type: 'ADD_IDENTITY', payload: duplicatedIdentity });
-    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [state.project.identityShelf, dispatch]);
 
   // Handle delete identity
@@ -347,7 +272,6 @@ export default function AppShell() {
     }
     
     dispatch({ type: 'DELETE_IDENTITY', identityId });
-    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [state.project.identityShelf, dispatch]);
 
   // Handle save project
@@ -759,6 +683,9 @@ export default function AppShell() {
                   max="1"
                   step="0.01"
                   value={layer.level}
+                  onPointerDown={() => {
+                    dispatch({ type: 'BEGIN_LEVEL_EDIT' });
+                  }}
                   onChange={(e) => {
                     dispatch({
                       type: 'UPDATE_LAYER',
@@ -766,9 +693,6 @@ export default function AppShell() {
                       layerIndex: index,
                       layer: { level: parseFloat(e.target.value) },
                     });
-                  }}
-                  onPointerUp={() => {
-                    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
                   }}
                   onClick={(e) => e.stopPropagation()}
                 />
@@ -787,7 +711,6 @@ export default function AppShell() {
                         sceneIndex: state.project.activeSceneIndex,
                         layerIndex: index,
                       });
-                      dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
                     }}
                   >
                     Clear cue
@@ -801,7 +724,6 @@ export default function AppShell() {
                         sceneIndex: state.project.activeSceneIndex,
                         layerIndex: index,
                       });
-                      dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
                       setSnapshotSavedLayer(index);
                       setTimeout(() => setSnapshotSavedLayer(null), 3000);
                     }}

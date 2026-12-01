@@ -186,20 +186,27 @@ describe('AppContext', () => {
     expect(result.current.state.undoStack.length).toBe(0);
     expect(result.current.state.redoStack.length).toBe(0);
 
-    // Push a snapshot
+    const initialCue = result.current.state.project.scenes[0].layers[0].cue!;
+
+    // Make an edit (pushes snapshot automatically)
     act(() => {
-      result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+      result.current.dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: 0,
+        layerIndex: 0,
+        cue: { ...initialCue, hitFrame: initialCue.hitFrame + 5 },
+      });
     });
     expect(result.current.state.undoStack.length).toBe(1);
 
-    // Make a change
+    // Make another edit
     act(() => {
-      result.current.dispatch({ type: 'SET_VOLUME', payload: 0.5 });
-    });
-
-    // Push another snapshot
-    act(() => {
-      result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+      result.current.dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: 0,
+        layerIndex: 0,
+        cue: { ...initialCue, hitFrame: initialCue.hitFrame + 10 },
+      });
     });
     expect(result.current.state.undoStack.length).toBe(2);
 
@@ -223,10 +230,17 @@ describe('AppContext', () => {
       wrapper: AppProvider,
     });
 
-    // Push 60 snapshots
+    const initialCue = result.current.state.project.scenes[0].layers[0].cue!;
+
+    // Make 60 edits (each pushes a snapshot)
     act(() => {
       for (let i = 0; i < 60; i++) {
-        result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+        result.current.dispatch({
+          type: 'UPDATE_CUE',
+          sceneIndex: 0,
+          layerIndex: 0,
+          cue: { ...initialCue, hitFrame: initialCue.hitFrame + i + 1 },
+        });
       }
     });
 
@@ -239,11 +253,25 @@ describe('AppContext', () => {
       wrapper: AppProvider,
     });
 
-    // Create history
+    const initialCue = result.current.state.project.scenes[0].layers[0].cue!;
+
+    // Make two edits
     act(() => {
-      result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
-      result.current.dispatch({ type: 'SET_VOLUME', payload: 0.5 });
-      result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+      result.current.dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: 0,
+        layerIndex: 0,
+        cue: { ...initialCue, hitFrame: initialCue.hitFrame + 5 },
+      });
+    });
+
+    act(() => {
+      result.current.dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: 0,
+        layerIndex: 0,
+        cue: { ...initialCue, hitFrame: initialCue.hitFrame + 10 },
+      });
     });
 
     // Undo to populate redo stack
@@ -254,7 +282,12 @@ describe('AppContext', () => {
 
     // New action should clear redo stack
     act(() => {
-      result.current.dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+      result.current.dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: 0,
+        layerIndex: 0,
+        cue: { ...initialCue, hitFrame: initialCue.hitFrame + 15 },
+      });
     });
     expect(result.current.state.redoStack.length).toBe(0);
   });

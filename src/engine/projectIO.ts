@@ -13,6 +13,11 @@ export function parseProject(text: string): { success: true; project: Project } 
     return { success: false, error: 'Invalid JSON' };
   }
   
+  // Check that parsed is an object (not null, number, or array)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { success: false, error: 'Invalid project: expected an object' };
+  }
+  
   // Validate version
   if (parsed.version !== '1.0') {
     return { success: false, error: `Wrong version: ${parsed.version || 'missing'}. Expected 1.0.` };
@@ -37,12 +42,28 @@ export function parseProject(text: string): { success: true; project: Project } 
     if (scene.layers && Array.isArray(scene.layers)) {
       scene.layers.forEach((layer: any) => {
         if (layer.cue) {
-          // Clamp frames to scene duration
-          layer.cue.startFrame = Math.max(0, Math.min(layer.cue.startFrame, scene.durationFrames - 1));
-          layer.cue.hitFrame = Math.max(layer.cue.startFrame + 1, Math.min(layer.cue.hitFrame, scene.durationFrames - 1));
-          layer.cue.endFrame = Math.max(layer.cue.hitFrame + 1, Math.min(layer.cue.endFrame, scene.durationFrames));
+          const { startFrame, hitFrame, endFrame } = layer.cue;
           
-          // Enforce cue validity
+          // Check that all frames are integers
+          if (!Number.isInteger(startFrame) || !Number.isInteger(hitFrame) || !Number.isInteger(endFrame)) {
+            layer.cue = null;
+            return;
+          }
+          
+          // Clamp endFrame to durationFrames
+          layer.cue.endFrame = Math.min(endFrame, scene.durationFrames);
+          
+          // Check validity: 0 <= startFrame < hitFrame < endFrame
+          if (startFrame < 0 || startFrame >= hitFrame || hitFrame >= layer.cue.endFrame) {
+            layer.cue = null;
+            return;
+          }
+          
+          // Clamp startFrame and hitFrame to scene duration (already done endFrame above)
+          layer.cue.startFrame = Math.max(0, Math.min(startFrame, scene.durationFrames - 1));
+          layer.cue.hitFrame = Math.max(layer.cue.startFrame + 1, Math.min(hitFrame, scene.durationFrames - 1));
+          
+          // Final validity check after clamping
           if (layer.cue.startFrame >= layer.cue.hitFrame || layer.cue.hitFrame >= layer.cue.endFrame) {
             layer.cue = null;
           }

@@ -429,11 +429,12 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
             : cue.pitch;
           drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, STRIP_HEIGHT);
         } else {
-          // Draw centered message in middle strip when no cue
+          // Draw message in area to the right of playhead when no cue
           ctx.fillStyle = '#9a9184';
           ctx.font = '14px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('Choose a recipe on the right to add a sound to this layer', width / 2, yOffset + STRIP_HEIGHT / 2);
+          const messageX = width / 2 + (width / 4); // Center of right half
+          ctx.fillText('Choose a recipe on the right to add a sound to this layer', messageX, yOffset + STRIP_HEIGHT / 2);
           ctx.textAlign = 'left';
         }
         
@@ -786,7 +787,6 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           layerIndex: dragTarget.layerIndex,
           cue: updatedCue,
         });
-        dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
       } else if (dragTarget.dragCurve && layer && layer.cue) {
         // Apply curve changes
         let updatedCue = { ...layer.cue };
@@ -804,7 +804,6 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           layerIndex: dragTarget.layerIndex,
           cue: updatedCue,
         });
-        dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
       }
       
       canvas.releasePointerCapture(e.pointerId);
