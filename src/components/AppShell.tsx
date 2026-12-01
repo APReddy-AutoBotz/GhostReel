@@ -1,11 +1,11 @@
-import { useAppContext } from '../context/AppContext';
+﻿import { useAppContext } from '../context/AppContext';
 import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
 import './AppShell.css';
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useState } from 'react';
 
 export default function AppShell() {
   const { state, dispatch } = useAppContext();
@@ -16,6 +16,8 @@ export default function AppShell() {
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const canUndo = state.undoStack.length > 0;
   const canRedo = state.redoStack.length > 0;
+  
+  const [newIdentityName, setNewIdentityName] = useState('');
 
   // Sync playingRef with state
   useEffect(() => {
@@ -218,6 +220,93 @@ export default function AppShell() {
     dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [activeScene, state.project, state.ui.selectedLayer, state.playback.currentFrame, dispatch]);
 
+  // Handle save as identity
+  const handleSaveAsIdentity = useCallback(() => {
+    if (!activeScene) return;
+    if (!newIdentityName.trim()) return;
+    
+    const layerIndex = state.ui.selectedLayer;
+    const layer = activeScene.layers[layerIndex];
+    if (!layer.cue) return;
+    
+    // Create new identity from current cue
+    const newIdentity: import('../types').Identity = {
+      id: `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      name: newIdentityName.trim(),
+      waveform: {
+        interpolation: 'linear' as const,
+        points: Array.from(layer.cue.waveform.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      defaultPitch: {
+        interpolation: 'linear' as const,
+        points: Array.from(layer.cue.pitch.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      defaultIntensity: {
+        interpolation: 'linear' as const,
+        points: Array.from(layer.cue.intensity.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      recipeSettings: {
+        frequencyRange: [layer.cue.recipeSettings.frequencyRange[0], layer.cue.recipeSettings.frequencyRange[1]],
+        gainRange: [layer.cue.recipeSettings.gainRange[0], layer.cue.recipeSettings.gainRange[1]],
+        voices: layer.cue.recipeSettings.voices ? Array.from(layer.cue.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
+        pulse: layer.cue.recipeSettings.pulse ? { startHz: layer.cue.recipeSettings.pulse.startHz, hitHz: layer.cue.recipeSettings.pulse.hitHz, depth: layer.cue.recipeSettings.pulse.depth } : undefined,
+        vibrato: layer.cue.recipeSettings.vibrato ? { hz: layer.cue.recipeSettings.vibrato.hz, cents: layer.cue.recipeSettings.vibrato.cents } : undefined,
+      },
+    };
+    
+    dispatch({ type: 'ADD_IDENTITY', payload: newIdentity });
+    setNewIdentityName('');
+    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+  }, [activeScene, state.ui.selectedLayer, newIdentityName, dispatch]);
+
+  // Handle duplicate identity
+  const handleDuplicateIdentity = useCallback((identityId: string) => {
+    const identity = state.project.identityShelf.find(id => id.id === identityId);
+    if (!identity) return;
+    
+    const duplicatedIdentity: import('../types').Identity = {
+      id: `identity-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      name: `${identity.name} (copy)`,
+      waveform: {
+        interpolation: 'linear' as const,
+        points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      defaultPitch: {
+        interpolation: 'linear' as const,
+        points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      defaultIntensity: {
+        interpolation: 'linear' as const,
+        points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
+      },
+      recipeSettings: {
+        frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
+        gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
+        voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
+        pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
+        vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
+      },
+    };
+    
+    dispatch({ type: 'ADD_IDENTITY', payload: duplicatedIdentity });
+    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+  }, [state.project.identityShelf, dispatch]);
+
+  // Handle delete identity
+  const handleDeleteIdentity = useCallback((identityId: string) => {
+    const identity = state.project.identityShelf.find(id => id.id === identityId);
+    if (!identity) return;
+    
+    // Prevent deletion of starter recipes
+    if (identity.id.startsWith('starter-')) {
+      alert('Cannot delete starter recipes');
+      return;
+    }
+    
+    dispatch({ type: 'DELETE_IDENTITY', identityId });
+    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+  }, [state.project.identityShelf, dispatch]);
+
   if (state.ui.showTestPage) {
     return (
       <div>
@@ -378,7 +467,7 @@ export default function AppShell() {
               </div>
               {layer.cue && (
                 <div className="layer-cue-info">
-                  <p>Cue: Frame {layer.cue.startFrame} → {layer.cue.hitFrame} → {layer.cue.endFrame}</p>
+                  <p>Cue: Frame {layer.cue.startFrame} â†’ {layer.cue.hitFrame} â†’ {layer.cue.endFrame}</p>
                   <p className="hit-position">Hit: Frame {layer.cue.hitFrame} (Sample {layer.cue.hitFrame * 2000})</p>
                 </div>
               )}
@@ -400,24 +489,74 @@ export default function AppShell() {
         {/* Identity Shelf */}
         <div className="identity-shelf">
           <h3>Identity Shelf</h3>
+          
+          {/* Save as Identity */}
+          <div className="save-identity-section">
+            <input
+              type="text"
+              placeholder="New identity name"
+              value={newIdentityName}
+              onChange={(e) => setNewIdentityName(e.target.value)}
+              onKeyPress={(e) => {
+                if (e.key === 'Enter') {
+                  handleSaveAsIdentity();
+                }
+              }}
+            />
+            <button
+              onClick={handleSaveAsIdentity}
+              disabled={!newIdentityName.trim() || !activeScene?.layers[state.ui.selectedLayer]?.cue}
+            >
+              Save as identity
+            </button>
+          </div>
+
+          {/* Identity List */}
           <div className="identity-list">
             {state.project.identityShelf.length === 0 ? (
               <p className="empty-message">No identities saved yet</p>
             ) : (
-              state.project.identityShelf.map((identity) => (
-                <div
-                  key={identity.id}
-                  className="identity-item"
-                  onClick={() => handleApplyIdentity(identity.id)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <span className="identity-name">{identity.name}</span>
-                  <span className="identity-range">
-                    {identity.recipeSettings.frequencyRange[0]}-
-                    {identity.recipeSettings.frequencyRange[1]} Hz
-                  </span>
-                </div>
-              ))
+              state.project.identityShelf.map((identity) => {
+                const isStarter = identity.id.startsWith('starter-');
+                return (
+                  <div
+                    key={identity.id}
+                    className="identity-item"
+                  >
+                    <div className="identity-info" onClick={() => handleApplyIdentity(identity.id)} style={{ cursor: 'pointer', flex: 1 }}>
+                      <span className="identity-name">{identity.name}</span>
+                      <span className="identity-range">
+                        {identity.recipeSettings.frequencyRange[0]}-
+                        {identity.recipeSettings.frequencyRange[1]} Hz
+                      </span>
+                    </div>
+                    <div className="identity-actions">
+                      <button
+                        className="duplicate-button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDuplicateIdentity(identity.id);
+                        }}
+                        title="Duplicate identity"
+                      >
+                        Duplicate
+                      </button>
+                      {!isStarter && (
+                        <button
+                          className="delete-button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteIdentity(identity.id);
+                          }}
+                          title="Delete identity"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>

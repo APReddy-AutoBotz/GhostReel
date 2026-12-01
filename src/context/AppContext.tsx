@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useReducer, ReactNode } from 'react';
+﻿import React, { createContext, useContext, useReducer, ReactNode } from 'react';
 import type { Project, Cue } from '../types';
 import { getStarterRecipes } from '../data/recipes';
 
@@ -39,6 +39,10 @@ type AppAction =
   | { type: 'SET_ACTIVE_SCENE'; payload: number }
   | { type: 'UPDATE_LAYER'; sceneIndex: number; layerIndex: number; layer: Partial<import('../types').Layer> }
   | { type: 'UPDATE_CUE'; sceneIndex: number; layerIndex: number; cue: Cue }
+  | { type: 'CLEAR_CUE'; sceneIndex: number; layerIndex: number }
+  | { type: 'ADD_IDENTITY'; payload: import('../types').Identity }
+  | { type: 'UPDATE_IDENTITY'; identityId: string; payload: Partial<import('../types').Identity> }
+  | { type: 'DELETE_IDENTITY'; identityId: string }
   | { type: 'SET_PLAYING'; payload: boolean }
   | { type: 'SET_CURRENT_FRAME'; payload: number }
   | { type: 'SET_VOLUME'; payload: number }
@@ -172,6 +176,62 @@ function appReducer(state: AppState, action: AppAction): AppState {
         project: {
           ...state.project,
           scenes,
+        },
+      };
+    }
+
+    case 'CLEAR_CUE': {
+      const scenes = [...state.project.scenes];
+      const scene = { ...scenes[action.sceneIndex] };
+      const layers = [...scene.layers];
+      layers[action.layerIndex] = { ...layers[action.layerIndex], cue: null };
+      scene.layers = layers;
+      scenes[action.sceneIndex] = scene;
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          scenes,
+        },
+      };
+    }
+
+    case 'ADD_IDENTITY': {
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          identityShelf: [...state.project.identityShelf, action.payload],
+        },
+      };
+    }
+
+    case 'UPDATE_IDENTITY': {
+      const index = state.project.identityShelf.findIndex(id => id.id === action.identityId);
+      if (index === -1) return state;
+      const identityShelf = [...state.project.identityShelf];
+      identityShelf[index] = { ...identityShelf[index], ...action.payload };
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          identityShelf,
+        },
+      };
+    }
+
+    case 'DELETE_IDENTITY': {
+      // Prevent deletion of starter recipes
+      const identity = state.project.identityShelf.find(id => id.id === action.identityId);
+      if (identity && identity.id.startsWith('starter-')) {
+        console.warn('Cannot delete starter recipe');
+        return state;
+      }
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          identityShelf: state.project.identityShelf.filter(id => id.id !== action.identityId),
         },
       };
     }
