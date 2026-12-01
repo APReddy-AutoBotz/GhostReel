@@ -99,6 +99,8 @@ If any missing, show: "GhostReel requires a modern browser. Tested on current Ch
 
 Create and edit files with the editor's file tools, never with PowerShell redirection or Out-File. All files are UTF-8 without a byte-order mark.
 
+**Source files are ASCII only.** Write any non-ASCII character as a \u escape sequence (e.g., '\u2192' for →, '\u26a0' for ⚠). Never run a script that reads and rewrites a source file to change its encoding.
+
 ## Task Completion Rules
 
 **A task is ticked only when every bullet in it is implemented.** Anything simplified or skipped leaves the task unticked and is listed under "Deviations" in the report. Test counts in reports are copied from terminal output.

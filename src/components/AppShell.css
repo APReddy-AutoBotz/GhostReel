@@ -459,6 +459,22 @@ input[type="range"] {
   background-color: #3a3a3a;
 }
 
+.save-snapshot-button {
+  margin-top: 6px;
+  padding: 4px 8px;
+  background-color: #2a2a2a;
+  color: #c8c5c0;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  width: 100%;
+}
+
+.save-snapshot-button:hover {
+  background-color: #3a3a3a;
+}
+
 .comparison-button {
   margin-top: 8px;
   padding: 4px 8px;

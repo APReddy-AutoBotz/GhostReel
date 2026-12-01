@@ -212,9 +212,6 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       ctx.moveTo(x, stripY + BAND_HEIGHT);
       ctx.lineTo(x, stripY + height - BAND_HEIGHT);
       ctx.stroke();
-      
-      // Second number in top band
-      ctx.fillText(`${t}s`, x + 2, stripY + 9);
     }
   }, []);
 
@@ -400,9 +397,14 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         // Waveform strip
         drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        // Label with dark background plate
+        const labelText = 'Wave shape';
+        const labelWidth = ctx.measureText(labelText).width + 8;
+        ctx.fillStyle = '#14110e';
+        ctx.fillRect(3, yOffset + 14, labelWidth, 12);
         ctx.fillStyle = '#ede8dd';
         ctx.font = 'bold 10px sans-serif';
-        ctx.fillText('Wave shape', 5, yOffset + 9);
+        ctx.fillText(labelText, 5, yOffset + 23);
         
         const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -412,9 +414,14 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         // Pitch strip
         yOffset += STRIP_HEIGHT;
         drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        // Label with dark background plate
+        const pitchLabelText = 'Pitch';
+        const pitchLabelWidth = ctx.measureText(pitchLabelText).width + 8;
+        ctx.fillStyle = '#14110e';
+        ctx.fillRect(3, yOffset + 14, pitchLabelWidth, 12);
         ctx.fillStyle = '#ede8dd';
         ctx.font = 'bold 10px sans-serif';
-        ctx.fillText('Pitch', 5, yOffset + 9);
+        ctx.fillText(pitchLabelText, 5, yOffset + 23);
         
         const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -424,9 +431,14 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         // Intensity strip
         yOffset += STRIP_HEIGHT;
         drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        // Label with dark background plate
+        const intensityLabelText = 'Loudness';
+        const intensityLabelWidth = ctx.measureText(intensityLabelText).width + 8;
+        ctx.fillStyle = '#14110e';
+        ctx.fillRect(3, yOffset + 14, intensityLabelWidth, 12);
         ctx.fillStyle = '#ede8dd';
         ctx.font = 'bold 10px sans-serif';
-        ctx.fillText('Loudness', 5, yOffset + 9);
+        ctx.fillText(intensityLabelText, 5, yOffset + 23);
         
         const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
           ? dragTarget.dragCurve
