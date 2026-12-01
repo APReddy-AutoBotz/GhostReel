@@ -440,7 +440,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage D: Layer Controls, Identity Management, Export, Visual Design, and First Full Deployment
 
-- [ ] 44. Implement layer controls
+- [x] 44. Implement layer controls
   - Create `src/components/LayerControls.tsx`
   - Provide layer selection (up to 3 layers)
   - Provide mute toggle and level slider per layer
@@ -448,7 +448,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Update project state on interaction
   - _Requirements: REQ-C2.1, REQ-C2.2, REQ-C2.3_
 
-- [ ] 45. Implement identity shelf UI
+- [x] 45. Implement identity shelf UI
   - Create `src/components/IdentityShelf.tsx`
   - Display list of saved identities by name (initially the three starter recipes)
   - Provide controls to save current cue as new identity
@@ -457,19 +457,19 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Provide controls to delete identity
   - _Requirements: REQ-D1.1, REQ-D1.3, REQ-D2.1_
 
-- [ ] 46. Implement identity application logic
+- [x] 46. Implement identity application logic
   - Implement `applyIdentityToCue` function in `src/utils/identity.ts`
   - Copy identity's waveform, recipe settings, and default curves to cue
   - Fit pitch and intensity curves to cue's start, hit, and end frames (preserve x=0.5 at hit)
   - Store identity ID as provenance only
   - _Requirements: REQ-D1.4, REQ-D1.5_
 
-- [ ] 47. Implement identity editing without affecting existing cues
+- [x] 47. Implement identity editing without affecting existing cues
   - When identity is edited and saved, update only that identity in shelf
   - Do NOT alter existing cues or snapshots until user explicitly reapplies identity
   - _Requirements: REQ-D2.2, REQ-D2.3_
 
-- [ ] 48. Implement export UI with error handling
+- [x] 48. Implement export UI with error handling
   - Add "Export Audio" button
   - Call renderScene for active scene
   - Pass mono buffer straight to encodeWAV (no separate stereo conversion step)
@@ -479,7 +479,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - When reductionDb is not zero, display the reduction value to the user
   - _Requirements: REQ-G1.1, REQ-G1.3, REQ-G1.4, REQ-G1.7, REQ-G1.8, REQ-B3.6_
 
-- [ ] 49. Implement credit note
+- [x] 49. Implement credit note
   - Display dismissible credit note naming Daphne Oram and Oramics
   - Link to [https://collection.sciencemuseumgroup.org.uk/objects/co8188395/oramics-machine](https://collection.sciencemuseumgroup.org.uk/objects/co8188395/oramics-machine)
   - Store dismissal in localStorage
@@ -494,7 +494,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Ensure design reinforces the Oramics resurrection concept
   - _Requirements: REQ-A1.7_
 
-- [ ] 51. First full deployment
+- [x] 51. First full deployment
   - If user has replaced shot1.mp4 and shot2.mp4 with real footage, update scene durations and starter cue to fit
   - Deploy to GitHub Pages
   - Run the demonstration scenario on the live URL:

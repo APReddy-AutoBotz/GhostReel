@@ -1,4 +1,4 @@
-﻿import { useAppContext } from '../context/AppContext';
+import { useAppContext } from '../context/AppContext';
 import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
@@ -532,8 +532,22 @@ export default function AppShell() {
               </div>
               {layer.cue && (
                 <div className="layer-cue-info">
-                  <p>Cue: Frame {layer.cue.startFrame} â†’ {layer.cue.hitFrame} â†’ {layer.cue.endFrame}</p>
+                  <p>Cue: Frame {layer.cue.startFrame} → {layer.cue.hitFrame} → {layer.cue.endFrame}</p>
                   <p className="hit-position">Hit: Frame {layer.cue.hitFrame} (Sample {layer.cue.hitFrame * 2000})</p>
+                  <button
+                    className="clear-cue-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dispatch({
+                        type: 'CLEAR_CUE',
+                        sceneIndex: state.project.activeSceneIndex,
+                        layerIndex: index,
+                      });
+                      dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+                    }}
+                  >
+                    Clear cue
+                  </button>
                 </div>
               )}
               {layer.snapshot && (

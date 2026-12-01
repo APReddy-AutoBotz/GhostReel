@@ -80,7 +80,7 @@
 
 .transport-button {
   padding: 12px 32px;
-  background-color: #c41e3a;
+  background-color: #d4a257;
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -90,11 +90,11 @@
   text-transform: uppercase;
   letter-spacing: 1px;
   transition: background-color 0.2s, transform 0.1s;
-  box-shadow: 0 2px 8px rgba(196, 30, 58, 0.3);
+  box-shadow: 0 2px 8px rgba(212, 162, 87, 0.3);
 }
 
 .transport-button:hover:not(:disabled) {
-  background-color: #a51830;
+  background-color: #b8873f;
   transform: translateY(-1px);
 }
 
@@ -123,6 +123,12 @@
 
 .volume-control input[type="range"] {
   width: 100px;
+}
+
+
+/* Range Input Styling */
+input[type="range"] {
+  accent-color: #d4a257;
 }
 
 .volume-value {
@@ -233,10 +239,10 @@
 /* Main Content Area */
 .main-content {
   display: grid;
-  grid-template-columns: 1fr 250px 200px;
-  grid-template-rows: 300px 1fr;
-  gap: 16px;
-  padding: 16px;
+  grid-template-columns: 1fr 260px 220px;
+  grid-template-rows: minmax(200px, 280px) 1fr;
+  gap: 12px;
+  padding: 12px;
   flex: 1;
   overflow: hidden;
 }
@@ -252,6 +258,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  max-height: 280px;
 }
 
 .video-placeholder {
@@ -292,8 +299,21 @@
 .playhead-line {
   width: 100%;
   height: 100%;
-  background-color: #c41e3a;
-  box-shadow: 0 0 8px rgba(196, 30, 58, 0.6);
+  background-color: #f4f1ed;
+  box-shadow: 0 0 4px rgba(244, 241, 237, 0.4);
+}
+
+.playhead-line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #f4f1ed;
 }
 
 .strips-placeholder {
@@ -483,14 +503,15 @@
 
 .save-identity-section input[type="text"] {
   width: 100%;
-  padding: 8px;
+  padding: 6px 8px;
   margin-bottom: 8px;
   background-color: #1a1a1a;
   color: #f4f1ed;
   border: 1px solid #3a3a3a;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11px;
   font-family: inherit;
+  box-sizing: border-box;
 }
 
 .save-identity-section input[type="text"]:focus {

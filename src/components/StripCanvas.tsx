@@ -19,7 +19,7 @@ import {
 import type { Cue, Curve, Point } from '../types';
 import './StripCanvas.css';
 
-const STRIP_HEIGHT = 120;
+const STRIP_HEIGHT = 100; // Reduced from 120 to fit all layers
 const SUMMARY_ROW_HEIGHT = 30;
 const TIMELINE_HEIGHT = 40;
 const MARKER_HIT_TOLERANCE = 10;
