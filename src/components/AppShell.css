@@ -1,0 +1,425 @@
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font-family: system-ui, -apple-system, sans-serif;
+  background-color: #1a1a1a;
+  color: #e0e0e0;
+}
+
+/* Credit Note */
+.credit-note {
+  background-color: #2a2a2a;
+  border-bottom: 1px solid #444;
+  padding: 8px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+
+.credit-note p {
+  margin: 0;
+}
+
+.credit-note a {
+  color: #4a9eff;
+  text-decoration: none;
+}
+
+.credit-note a:hover {
+  text-decoration: underline;
+}
+
+.credit-note button {
+  padding: 4px 12px;
+  background-color: #444;
+  color: #e0e0e0;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.credit-note button:hover {
+  background-color: #555;
+}
+
+/* Top Controls Bar */
+.top-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background-color: #2a2a2a;
+  border-bottom: 2px solid #444;
+}
+
+.app-title h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.global-controls {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+
+/* Transport Controls */
+.transport-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.transport-button {
+  padding: 8px 20px;
+  background-color: #0a84ff;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+
+.transport-button:hover:not(:disabled) {
+  background-color: #0070e0;
+}
+
+.transport-button:disabled {
+  background-color: #444;
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Volume Control */
+.volume-control {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.volume-control label {
+  font-size: 13px;
+  color: #aaa;
+}
+
+.volume-control input[type="range"] {
+  width: 100px;
+}
+
+.volume-value {
+  font-size: 12px;
+  color: #aaa;
+  min-width: 35px;
+  text-align: right;
+}
+
+/* Undo/Redo Controls */
+.undo-redo-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.undo-redo-controls button {
+  padding: 6px 12px;
+  background-color: #444;
+  color: #e0e0e0;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.undo-redo-controls button:hover:not(:disabled) {
+  background-color: #555;
+}
+
+.undo-redo-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Test Page Button */
+.test-page-button {
+  padding: 6px 12px;
+  background-color: #333;
+  color: #e0e0e0;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.test-page-button:hover {
+  background-color: #444;
+}
+
+.back-button {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  padding: 8px 16px;
+  background-color: #333;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  z-index: 1000;
+}
+
+.back-button:hover {
+  background-color: #444;
+}
+
+/* Main Content Area */
+.main-content {
+  display: grid;
+  grid-template-columns: 1fr 250px 200px;
+  grid-template-rows: 300px 1fr;
+  gap: 16px;
+  padding: 16px;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Video Area */
+.video-area {
+  grid-column: 1 / 2;
+  grid-row: 1 / 2;
+  background-color: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-placeholder {
+  text-align: center;
+  color: #666;
+}
+
+.video-info {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.video-info p {
+  margin: 4px 0;
+}
+
+/* Timeline and Strips Area */
+.timeline-strips-area {
+  grid-column: 1 / 2;
+  grid-row: 2 / 3;
+  background-color: #2a2a2a;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.playhead-container {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.playhead-line {
+  width: 100%;
+  height: 100%;
+  background-color: #ff4444;
+  box-shadow: 0 0 8px rgba(255, 68, 68, 0.6);
+}
+
+.strips-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #666;
+  text-align: center;
+}
+
+.strips-info {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.strips-info p {
+  margin: 4px 0;
+}
+
+/* Layer Controls */
+.layer-controls {
+  grid-column: 2 / 3;
+  grid-row: 1 / 3;
+  background-color: #2a2a2a;
+  border-radius: 8px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.layer-controls h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.layer-control {
+  background-color: #333;
+  border-radius: 6px;
+  padding: 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.2s;
+}
+
+.layer-control:hover {
+  border-color: #555;
+}
+
+.layer-control.selected {
+  border-color: #0a84ff;
+}
+
+.layer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.layer-header span {
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.mute-button {
+  padding: 3px 8px;
+  background-color: #444;
+  color: #e0e0e0;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.mute-button:hover {
+  background-color: #555;
+}
+
+.layer-level {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.layer-level label {
+  font-size: 11px;
+  color: #aaa;
+  min-width: 35px;
+}
+
+.layer-level input[type="range"] {
+  flex: 1;
+}
+
+.layer-level span {
+  font-size: 11px;
+  color: #aaa;
+  min-width: 30px;
+  text-align: right;
+}
+
+.layer-cue-info {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #444;
+}
+
+.layer-cue-info p {
+  margin: 0;
+  font-size: 11px;
+  color: #aaa;
+  line-height: 1.4;
+}
+
+.comparison-button {
+  margin-top: 8px;
+  padding: 4px 8px;
+  background-color: #444;
+  color: #e0e0e0;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  width: 100%;
+}
+
+.comparison-button:hover {
+  background-color: #555;
+}
+
+/* Identity Shelf */
+.identity-shelf {
+  grid-column: 3 / 4;
+  grid-row: 1 / 3;
+  background-color: #2a2a2a;
+  border-radius: 8px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.identity-shelf h3 {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.identity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.empty-message {
+  color: #666;
+  font-size: 12px;
+  text-align: center;
+  margin: 20px 0;
+}
+
+.identity-item {
+  background-color: #333;
+  border-radius: 6px;
+  padding: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.identity-item:hover {
+  background-color: #444;
+}
+
+.identity-name {
+  display: block;
+  font-weight: 500;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.identity-range {
+  display: block;
+  font-size: 11px;
+  color: #aaa;
+}

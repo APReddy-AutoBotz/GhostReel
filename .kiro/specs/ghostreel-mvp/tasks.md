@@ -287,7 +287,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### CHECKPOINT: Stage B Review
 
-- [ ] 32. Checkpoint - Ensure all tests pass and engine works
+- [x] 32. Checkpoint - Ensure all tests pass and engine works
   - Ensure all property tests pass
   - Ensure render tests pass
   - Ensure test page can audition all three recipes, redraw waveform, play, and export
@@ -296,7 +296,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### Stage C: Picture and Strip Interface
 
-- [ ] 33. Implement application shell
+- [x] 33. Implement application shell
   - Create global state management with React Context and reducer as designed
   - Create main layout component with:
     - Picture display on top
@@ -308,7 +308,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Keep test page accessible via route or menu option
   - _Requirements: REQ-A1.7_
 
-- [ ] 34. Implement video component
+- [x] 34. Implement video component
   - Create `src/components/VideoPlayer.tsx`
   - Wrap HTML5 video element
   - Provide controls for play, pause, seek
@@ -320,7 +320,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Show descriptive error for unsupported or too-long videos
   - _Requirements: REQ-A1.3, REQ-A1.4, REQ-A1.5, REQ-A1.6_
 
-- [ ] 35. Create bundled starter scene with placeholder clips
+- [x] 35. Create bundled starter scene with placeholder clips
   - Generate TWO clips with ffmpeg, 24 fps with large burned-in frame counter:
     - 8 seconds at `public/videos/shot1.mp4`
     - 12 seconds at `public/videos/shot2.mp4`
@@ -330,7 +330,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Place in initial project state
   - _Requirements: REQ-A1.1, REQ-B2.1, REQ-B2.2_
 
-- [ ] 36. Implement playback engine
+- [x] 36. Implement playback engine
   - Create or resume AudioContext only inside user gesture
   - Move playback.ts and renderCoordinator.ts to `src/playback/` directory
   - Add to structure.md: src/engine is pure TypeScript with no React, DOM or Web Audio imports
@@ -342,7 +342,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Provide stop function that ramps GainNode to zero over 10ms
   - _Requirements: REQ-A1.2, REQ-B3.1, REQ-B3.2, REQ-B3.3_
 
-- [ ] 37. Implement render coordinator with debouncing
+- [x] 37. Implement render coordinator with debouncing
   - Create `src/playback/renderCoordinator.ts`
   - Trigger re-render after strip edits (debounced during drag)
   - Cache one rendered buffer per layer
