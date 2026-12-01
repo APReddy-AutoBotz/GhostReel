@@ -775,6 +775,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           layerIndex: dragTarget.layerIndex,
           cue: updatedCue,
         });
+        dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
       } else if (dragTarget.dragCurve && layer && layer.cue) {
         // Apply curve changes
         let updatedCue = { ...layer.cue };
@@ -792,6 +793,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           layerIndex: dragTarget.layerIndex,
           cue: updatedCue,
         });
+        dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
       }
       
       canvas.releasePointerCapture(e.pointerId);

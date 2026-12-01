@@ -804,6 +804,9 @@ export default function AppShell() {
                       layer: { level: parseFloat(e.target.value) },
                     });
                   }}
+                  onPointerUp={() => {
+                    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+                  }}
                   onClick={(e) => e.stopPropagation()}
                 />
                 <span>{Math.round(layer.level * 100)}%</span>
