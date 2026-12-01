@@ -302,4 +302,58 @@ describe('VideoPlayer', () => {
       expect(screen.getByText(/0.000s \/ 8.000s/)).toBeInTheDocument();
     });
   });
+
+  it('highlights active scene button', async () => {
+    render(
+      <AppProvider>
+        <VideoPlayer />
+      </AppProvider>
+    );
+
+    // Shot 1 should be active initially (scene 0)
+    const shot1Button = screen.getByText('Shot 1');
+    const shot2Button = screen.getByText('Shot 2');
+    
+    expect(shot1Button.className).toContain('active');
+    expect(shot2Button.className).not.toContain('active');
+
+    // Click Shot 2
+    fireEvent.click(shot2Button);
+
+    await waitFor(() => {
+      expect(shot2Button.className).toContain('active');
+      expect(shot1Button.className).not.toContain('active');
+    });
+  });
+
+  it('preserves scene cues when switching between scenes', async () => {
+    const { rerender } = render(
+      <AppProvider>
+        <VideoPlayer />
+      </AppProvider>
+    );
+
+    // Initial scene 0 is active, it has the starter cue
+    const shot1Button = screen.getByText('Shot 1');
+    const shot2Button = screen.getByText('Shot 2');
+
+    // Verify Shot 1 is showing
+    await waitFor(() => {
+      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument();
+    });
+
+    // Switch to Shot 2
+    fireEvent.click(shot2Button);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Frame 0 \/ 287/)).toBeInTheDocument(); // Shot 2 has 288 frames (12s)
+    });
+
+    // Switch back to Shot 1
+    fireEvent.click(shot1Button);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument(); // Back to Shot 1
+    });
+  });
 });

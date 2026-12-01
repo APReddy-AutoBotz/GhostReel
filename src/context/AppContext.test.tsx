@@ -258,4 +258,33 @@ describe('AppContext', () => {
     });
     expect(result.current.state.redoStack.length).toBe(0);
   });
+
+  it('switches between scenes and preserves cues', () => {
+    const { result } = renderHook(() => useAppContext(), {
+      wrapper: AppProvider,
+    });
+
+    // Initial state has scene 0 active with a starter cue on layer 0
+    expect(result.current.state.project.activeSceneIndex).toBe(0);
+    const scene0Layer0InitialCue = result.current.state.project.scenes[0].layers[0].cue;
+    expect(scene0Layer0InitialCue).not.toBeNull();
+    expect(scene0Layer0InitialCue?.hitFrame).toBe(96);
+
+    // Switch to scene 1
+    act(() => {
+      result.current.dispatch({ type: 'SET_ACTIVE_SCENE', payload: 1 });
+    });
+    expect(result.current.state.project.activeSceneIndex).toBe(1);
+
+    // Switch back to scene 0
+    act(() => {
+      result.current.dispatch({ type: 'SET_ACTIVE_SCENE', payload: 0 });
+    });
+    expect(result.current.state.project.activeSceneIndex).toBe(0);
+
+    // Verify scene 0's cue is still there with the same hit frame
+    const scene0Layer0FinalCue = result.current.state.project.scenes[0].layers[0].cue;
+    expect(scene0Layer0FinalCue).not.toBeNull();
+    expect(scene0Layer0FinalCue?.hitFrame).toBe(96);
+  });
 });

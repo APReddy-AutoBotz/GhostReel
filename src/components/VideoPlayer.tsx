@@ -1,7 +1,6 @@
 ﻿import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { timeToFrame, frameSeekTime, frameToTime } from '../engine/timeline';
-import type { Scene } from '../types';
 import './VideoPlayer.css';
 
 export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?: React.MutableRefObject<HTMLVideoElement | null> }) {
@@ -147,27 +146,15 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       // Calculate duration in frames
       const durationFrames = Math.ceil(duration * 24);
 
-      // Create new scene
-      const newScene: Scene = {
-        videoSource: { type: 'user', fileName: pendingVideoFile.fileName },
-        frameRate: 24,
-        durationFrames,
-        layers: [
-          { cue: null, level: 0.8, muted: false, snapshot: null },
-          { cue: null, level: 0.8, muted: false, snapshot: null },
-          { cue: null, level: 0.8, muted: false, snapshot: null },
-        ],
-      };
-
-      // Update project with new scene
+      // Update only the video source and duration of the active scene
       const newScenes = [...state.project.scenes];
+      const activeScene = newScenes[state.project.activeSceneIndex];
       
-      if (newScenes.length === 0) {
-        newScenes.push(newScene);
-      } else {
-        // Replace active scene
-        newScenes[state.project.activeSceneIndex] = newScene;
-      }
+      newScenes[state.project.activeSceneIndex] = {
+        ...activeScene,
+        videoSource: { type: 'user', fileName: pendingVideoFile.fileName },
+        durationFrames,
+      };
 
       dispatch({
         type: 'SET_PROJECT',
@@ -196,45 +183,21 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
   }, []);
 
   // Handle bundled video selection (Shot 1, Shot 2)
-  const handleBundledVideoSelect = useCallback((shotName: string) => {
+  const handleBundledVideoSelect = useCallback((sceneIndex: number) => {
     setVideoError('');
     
     const video = videoRef.current;
     if (!video) return;
 
-    // Set correct durations for bundled videos
-    const durationFrames = shotName === 'shot1.mp4' ? 192 : 288; // shot1: 8s, shot2: 12s
-    
-    const newScene: Scene = {
-      videoSource: { type: 'bundled', name: shotName },
-      frameRate: 24,
-      durationFrames,
-      layers: [
-        { cue: null, level: 0.8, muted: false, snapshot: null },
-        { cue: null, level: 0.8, muted: false, snapshot: null },
-        { cue: null, level: 0.8, muted: false, snapshot: null },
-      ],
-    };
-
-    const newScenes = [...state.project.scenes];
-    
-    if (newScenes.length === 0) {
-      newScenes.push(newScene);
-    } else {
-      newScenes[state.project.activeSceneIndex] = newScene;
-    }
-
-    dispatch({
-      type: 'SET_PROJECT',
-      payload: {
-        ...state.project,
-        scenes: newScenes,
-      },
-    });
-
-    dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
+    // Stop playback
     dispatch({ type: 'SET_PLAYING', payload: false });
-  }, [state.project, dispatch]);
+    
+    // Switch to the selected scene
+    dispatch({ type: 'SET_ACTIVE_SCENE', payload: sceneIndex });
+    
+    // Reset to frame 0
+    dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
+  }, [dispatch]);
 
   const handleVideoError = useCallback(() => {
     const video = videoRef.current;
@@ -269,10 +232,16 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       {/* Video Selection Controls */}
       <div className="video-controls">
         <div className="video-selection">
-          <button onClick={() => handleBundledVideoSelect('shot1.mp4')}>
+          <button
+            onClick={() => handleBundledVideoSelect(0)}
+            className={state.project.activeSceneIndex === 0 ? 'active' : ''}
+          >
             Shot 1
           </button>
-          <button onClick={() => handleBundledVideoSelect('shot2.mp4')}>
+          <button
+            onClick={() => handleBundledVideoSelect(1)}
+            className={state.project.activeSceneIndex === 1 ? 'active' : ''}
+          >
             Shot 2
           </button>
           <label className="file-select-button">

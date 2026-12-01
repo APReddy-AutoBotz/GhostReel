@@ -43,6 +43,12 @@
   background-color: #1a1a1a;
 }
 
+.video-selection button.active {
+  background-color: #d4a257;
+  color: #0a0a0a;
+  border-color: #d4a257;
+}
+
 .file-select-button {
   display: inline-block;
 }
