@@ -12,25 +12,11 @@ export default function AppShell() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentBufferRef = useRef<Float32Array | null>(null);
 
-  if (state.ui.showTestPage) {
-    return (
-      <div>
-        <button
-          className="back-button"
-          onClick={() => dispatch({ type: 'TOGGLE_TEST_PAGE' })}
-        >
-          Back to Main
-        </button>
-        <TestPage />
-      </div>
-    );
-  }
-
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const canUndo = state.undoStack.length > 0;
   const canRedo = state.redoStack.length > 0;
 
-  // Re-render audio whenever scene or layer data changes
+  // Effect 1: Re-render audio whenever scene or layer data changes
   useEffect(() => {
     if (!activeScene) {
       currentBufferRef.current = null;
@@ -57,11 +43,21 @@ export default function AppShell() {
       console.error('Failed to render scene:', error);
       currentBufferRef.current = null;
     }
-  }, [activeScene, state.playback.isPlaying, state.playback.volume, dispatch]);
+  }, [activeScene, state.playback.isPlaying, dispatch]);
+
+  // Effect 2: Update volume when volume changes
+  useEffect(() => {
+    setVolume(state.playback.volume);
+  }, [state.playback.volume]);
+
+  // Effect 3: NO rendering or audio restart on isPlaying changes
+  useEffect(() => {
+    // This effect intentionally empty - isPlaying handled in Effect 1
+  }, [state.playback.isPlaying]);
 
   // Handle play/stop toggle
   const handlePlayStop = useCallback(() => {
-    if (!activeScene || !currentBufferRef.current) return;
+    if (!activeScene) return;
 
     if (state.playback.isPlaying) {
       // Stop playback
@@ -74,9 +70,22 @@ export default function AppShell() {
       // Start playback
       if (!videoRef.current) return;
       
+      // Render on demand if no buffer
+      let buffer = currentBufferRef.current;
+      if (!buffer) {
+        try {
+          const renderResult = renderSceneWithCache(activeScene);
+          buffer = renderResult.samples;
+          currentBufferRef.current = buffer;
+        } catch (error) {
+          console.error('Failed to render scene:', error);
+          return;
+        }
+      }
+      
       try {
         startPlayback(
-          currentBufferRef.current,
+          buffer,
           videoRef.current.currentTime,
           state.playback.volume,
           48000,
@@ -104,58 +113,123 @@ export default function AppShell() {
     if (!identity) return;
 
     const layerIndex = state.ui.selectedLayer;
+    const layer = activeScene.layers[layerIndex];
     
-    // Calculate cue timing
-    const playheadFrame = state.playback.currentFrame;
-    const leadInDuration = 12; // frames (0.5 seconds)
-    const tailDuration = 12; // frames (0.5 seconds)
-    
-    let startFrame = playheadFrame - leadInDuration;
-    let hitFrame = playheadFrame;
-    let endFrame = playheadFrame + tailDuration;
-    
-    // Adjust if out of bounds (shift to fit, keeping valid)
-    if (startFrame < 0) {
-      startFrame = 0;
-      hitFrame = leadInDuration;
-      endFrame = leadInDuration + tailDuration;
+    if (layer.cue) {
+      // Layer HAS cue: preserve start/hit/end, replace waveform/pitch/intensity/recipeSettings ONLY
+      const newCue: import('../types').Cue = {
+        identityId: identity.id,
+        startFrame: layer.cue.startFrame,
+        hitFrame: layer.cue.hitFrame,
+        endFrame: layer.cue.endFrame,
+        waveform: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        pitch: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        intensity: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        recipeSettings: {
+          frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
+          gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
+          voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
+          pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
+          vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
+        },
+      };
+      
+      dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: state.project.activeSceneIndex,
+        layerIndex,
+        cue: newCue,
+      });
+    } else {
+      // EMPTY layer: create cue, 48-frame lead-in + 48-frame tail, at playhead
+      const playheadFrame = state.playback.currentFrame;
+      const leadInDuration = 48; // frames (2 seconds)
+      const tailDuration = 48; // frames (2 seconds)
+      
+      let startFrame = playheadFrame - leadInDuration;
+      let hitFrame = playheadFrame;
+      let endFrame = playheadFrame + tailDuration;
+      
+      // Adjust if out of bounds (shift to fit, keeping valid)
+      if (startFrame < 0) {
+        startFrame = 0;
+        hitFrame = leadInDuration;
+        endFrame = leadInDuration + tailDuration;
+      }
+      
+      if (endFrame > activeScene.durationFrames) {
+        endFrame = activeScene.durationFrames;
+        hitFrame = endFrame - tailDuration;
+        startFrame = hitFrame - leadInDuration;
+      }
+      
+      // Ensure validity (edge case: scene too short)
+      if (startFrame < 0 || startFrame >= hitFrame || hitFrame >= endFrame) {
+        console.warn('Cannot fit cue in scene at current playhead position');
+        return;
+      }
+      
+      // Create new cue from identity
+      const newCue: import('../types').Cue = {
+        identityId: identity.id,
+        startFrame,
+        hitFrame,
+        endFrame,
+        waveform: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.waveform.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        pitch: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.defaultPitch.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        intensity: {
+          interpolation: 'linear' as const,
+          points: Array.from(identity.defaultIntensity.points.map(p => ({ x: p.x, y: p.y }))),
+        },
+        recipeSettings: {
+          frequencyRange: [identity.recipeSettings.frequencyRange[0], identity.recipeSettings.frequencyRange[1]],
+          gainRange: [identity.recipeSettings.gainRange[0], identity.recipeSettings.gainRange[1]],
+          voices: identity.recipeSettings.voices ? Array.from(identity.recipeSettings.voices.map(v => ({ ratio: v.ratio, level: v.level }))) : undefined,
+          pulse: identity.recipeSettings.pulse ? { startHz: identity.recipeSettings.pulse.startHz, hitHz: identity.recipeSettings.pulse.hitHz, depth: identity.recipeSettings.pulse.depth } : undefined,
+          vibrato: identity.recipeSettings.vibrato ? { hz: identity.recipeSettings.vibrato.hz, cents: identity.recipeSettings.vibrato.cents } : undefined,
+        },
+      };
+      
+      dispatch({
+        type: 'UPDATE_CUE',
+        sceneIndex: state.project.activeSceneIndex,
+        layerIndex,
+        cue: newCue,
+      });
     }
-    
-    if (endFrame > activeScene.durationFrames) {
-      endFrame = activeScene.durationFrames;
-      hitFrame = endFrame - tailDuration;
-      startFrame = hitFrame - leadInDuration;
-    }
-    
-    // Ensure validity (edge case: scene too short)
-    if (startFrame < 0 || startFrame >= hitFrame || hitFrame >= endFrame) {
-      console.warn('Cannot fit cue in scene at current playhead position');
-      return;
-    }
-    
-    // Create new cue from identity
-    const newCue: import('../types').Cue = {
-      identityId: identity.id,
-      startFrame,
-      hitFrame,
-      endFrame,
-      waveform: { ...identity.waveform },
-      pitch: { ...identity.defaultPitch },
-      intensity: { ...identity.defaultIntensity },
-      recipeSettings: { ...identity.recipeSettings },
-    };
-    
-    // Update layer with new cue
-    dispatch({
-      type: 'UPDATE_CUE',
-      sceneIndex: state.project.activeSceneIndex,
-      layerIndex,
-      cue: newCue,
-    });
     
     // Push undo snapshot
     dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [activeScene, state.project, state.ui.selectedLayer, state.playback.currentFrame, dispatch]);
+
+  if (state.ui.showTestPage) {
+    return (
+      <div>
+        <button
+          className="back-button"
+          onClick={() => dispatch({ type: 'TOGGLE_TEST_PAGE' })}
+        >
+          Back to Main
+        </button>
+        <TestPage />
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -190,7 +264,7 @@ export default function AppShell() {
             <button
               className="transport-button"
               onClick={handlePlayStop}
-              disabled={!activeScene || !currentBufferRef.current}
+              disabled={!activeScene}
             >
               {state.playback.isPlaying ? 'Stop' : 'Play'}
             </button>

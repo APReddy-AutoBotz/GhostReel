@@ -419,7 +419,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Apply recipe/identity curves and settings
   - _Requirements: REQ-D1.4_
 
-- [ ] 42. Display hit position in frames and samples
+- [x] 42. Display hit position in frames and samples
   - Add UI component to show hit marker position
   - Format as "Frame {n} (Sample {n × 2000})"
   - Update when hit marker moves
@@ -427,7 +427,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### CHECKPOINT: Stage C Review
 
-- [ ] 43. Checkpoint - Ensure UI and playback work
+- [-] 43. Checkpoint - Ensure UI and playback work
   - Ensure application shell displays correctly
   - Ensure video loads and plays
   - Ensure strips render and scroll in sync

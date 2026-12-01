@@ -1,80 +1,409 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { evaluateCurve } from '../engine/curves';
-import { frameToSample } from '../engine/timeline';
+import { frameToSample, timeToFrame, frameSeekTime } from '../engine/timeline';
 import { moveStart, moveEnd, moveHit } from '../engine/cue';
+import {
+  createViewport,
+  pointerToCanvas,
+  timeToCurveX,
+  pitchValueToPixel,
+  pixelToPitchValue,
+  intensityValueToPixel,
+  pixelToIntensityValue,
+  waveformValueToPixel,
+  pixelToWaveformValue,
+} from '../engine/stripGeometry';
 import type { Cue, Curve, Point } from '../types';
 import './StripCanvas.css';
 
-const STRIP_HEIGHT = 120; // Height for each full strip
-const SUMMARY_ROW_HEIGHT = 30; // Height for thin summary rows
-const TIMELINE_HEIGHT = 40; // Height for timeline under video
-const PIXELS_PER_SECOND = 100; // Horizontal scale
-const MARKER_HIT_TOLERANCE = 10; // pixels
-const WAVEFORM_POINT_COUNT = 129; // 0, 1/128, 2/128, ..., 1.0
-const CURVE_POINT_COUNT = 201; // 0, 0.005, 0.01, ..., 1.0
+const STRIP_HEIGHT = 120;
+const SUMMARY_ROW_HEIGHT = 30;
+const TIMELINE_HEIGHT = 40;
+const MARKER_HIT_TOLERANCE = 10;
+const WAVEFORM_POINT_COUNT = 129;
+const CURVE_POINT_COUNT = 201;
 
 interface StripCanvasProps {
-  videoTime: number; // Current video time in seconds
+  videoRef: React.RefObject<HTMLVideoElement>;
 }
 
-export default function StripCanvas({ videoTime }: StripCanvasProps) {
+export default function StripCanvas({ videoRef }: StripCanvasProps) {
   const { state, dispatch } = useAppContext();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
+  const stateRef = useRef(state);
   const [isDragging, setIsDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<{
     layerIndex: number;
-    stripType: 'waveform' | 'pitch' | 'intensity' | 'marker';
+    stripType: 'waveform' | 'pitch' | 'intensity' | 'marker' | 'timeline';
     markerType?: 'start' | 'hit' | 'end';
-    lastPointerX?: number;
-    lastPointerY?: number;
+    dragCurve?: Curve;
   } | null>(null);
   const [hoveredMarker, setHoveredMarker] = useState<{
     layerIndex: number;
     markerType: 'start' | 'hit' | 'end';
   } | null>(null);
 
+  // Keep state ref in sync
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const selectedLayer = state.ui.selectedLayer;
+
+  // Canvas sizing with ResizeObserver
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const observer = new ResizeObserver(entries => {
+      const entry = entries[0];
+      canvas.width = entry.contentRect.width * devicePixelRatio;
+      canvas.height = entry.contentRect.height * devicePixelRatio;
+    });
+    
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+
+  // Helper: Resample curve to expected point count
+  const resampleCurve = useCallback((curve: Curve, pointCount: number): Curve => {
+    const points: Point[] = [];
+    for (let i = 0; i < pointCount; i++) {
+      const x = i / (pointCount - 1);
+      const y = evaluateCurve(curve, x);
+      points.push({ x, y });
+    }
+    return {
+      ...curve,
+      points,
+    };
+  }, []);
+
+  // Helper: Draw timeline at top
+  const drawTimeline = useCallback((
+    ctx: CanvasRenderingContext2D,
+    viewport: any,
+    width: number,
+    cue: Cue | null
+  ) => {
+    const height = TIMELINE_HEIGHT;
+    
+    // Background
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw second ticks
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#888';
+    ctx.font = '10px sans-serif';
+    
+    const startTime = viewport.centerTime - 3;
+    const endTime = viewport.centerTime + 3;
+    const centerX = width / 2;
+    
+    for (let t = Math.floor(startTime); t <= Math.ceil(endTime); t++) {
+      if (t < 0) continue;
+      const x = centerX + (t - viewport.centerTime) * viewport.pixelsPerSecond;
+      ctx.beginPath();
+      ctx.moveTo(x, height - 10);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+      ctx.fillText(`${t}s`, x + 2, height - 2);
+    }
+
+    // Draw cue markers on timeline if selected layer has cue
+    if (cue) {
+      const markers = [
+        { frame: cue.startFrame, color: '#FF9800', label: 'Start' },
+        { frame: cue.hitFrame, color: '#F44336', label: 'Hit' },
+        { frame: cue.endFrame, color: '#9C27B0', label: 'End' },
+      ];
+
+      markers.forEach(marker => {
+        const time = frameToSample(marker.frame) / 48000;
+        const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+        
+        ctx.strokeStyle = marker.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+        
+        ctx.fillStyle = marker.color;
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(marker.label, x + 3, 12);
+      });
+    }
+  }, []);
+
+  // Helper: Draw waveform strip with tiles
+  const drawWaveformStrip = useCallback((
+    ctx: CanvasRenderingContext2D,
+    curve: Curve,
+    cue: Cue,
+    stripY: number,
+    viewport: any,
+    width: number
+  ) => {
+    const height = STRIP_HEIGHT;
+    const centerX = width / 2;
+    
+    const startSample = frameToSample(cue.startFrame);
+    const endSample = frameToSample(cue.endFrame);
+    const startTime = startSample / 48000;
+    const endTime = endSample / 48000;
+    
+    const tileWidthPx = 120;
+    const tileWidthTime = tileWidthPx / viewport.pixelsPerSecond;
+    
+    ctx.strokeStyle = '#4CAF50';
+    ctx.lineWidth = 2;
+    
+    // Draw tiles
+    let tileStartTime = Math.floor((viewport.centerTime - 3) / tileWidthTime) * tileWidthTime;
+    while (tileStartTime < viewport.centerTime + 3) {
+      if (tileStartTime + tileWidthTime >= startTime && tileStartTime <= endTime) {
+        ctx.beginPath();
+        let first = true;
+        
+        for (let i = 0; i <= 100; i++) {
+          const t = tileStartTime + (i / 100) * tileWidthTime;
+          if (t < startTime || t > endTime) continue;
+          
+          const phase = (i / 100);
+          const value = evaluateCurve(curve, phase);
+          
+          const x = centerX + (t - viewport.centerTime) * viewport.pixelsPerSecond;
+          const y = waveformValueToPixel(value, stripY, height);
+          
+          if (first) {
+            ctx.moveTo(x, y);
+            first = false;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        
+        ctx.stroke();
+      }
+      
+      tileStartTime += tileWidthTime;
+    }
+  }, []);
+
+  // Helper: Draw pitch/intensity curve strip
+  const drawCurveStrip = useCallback((
+    ctx: CanvasRenderingContext2D,
+    curve: Curve,
+    cue: Cue,
+    stripY: number,
+    stripType: 'pitch' | 'intensity',
+    viewport: any,
+    width: number
+  ) => {
+    const height = STRIP_HEIGHT;
+    const centerX = width / 2;
+    
+    const startSample = frameToSample(cue.startFrame);
+    const endSample = frameToSample(cue.endFrame);
+    
+    ctx.strokeStyle = '#2196F3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    
+    let first = true;
+    for (let sample = startSample; sample < endSample; sample += 100) {
+      const time = sample / 48000;
+      if (time < viewport.centerTime - 3 || time > viewport.centerTime + 3) continue;
+      
+      const curveX = timeToCurveX(time, cue, 48000);
+      const value = evaluateCurve(curve, curveX);
+      
+      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      const y = stripType === 'pitch' 
+        ? pitchValueToPixel(value, stripY, height)
+        : intensityValueToPixel(value, stripY, height);
+      
+      if (first) {
+        ctx.moveTo(x, y);
+        first = false;
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    
+    ctx.stroke();
+
+    // Draw curve points
+    ctx.fillStyle = '#2196F3';
+    curve.points.forEach(point => {
+      const time = timeToCurveX(point.x, cue, 48000) * (endSample - startSample) / 48000 + startSample / 48000;
+      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      
+      if (x < -10 || x > width + 10) return;
+      
+      const y = stripType === 'pitch'
+        ? pitchValueToPixel(point.y, stripY, height)
+        : intensityValueToPixel(point.y, stripY, height);
+      
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }, []);
+
+  // Helper: Draw markers on strip
+  const drawMarkers = useCallback((
+    ctx: CanvasRenderingContext2D,
+    cue: Cue,
+    layerIndex: number,
+    stripY: number,
+    viewport: any,
+    width: number
+  ) => {
+    const height = STRIP_HEIGHT * 3;
+    const centerX = width / 2;
+    
+    const markers = [
+      { frame: cue.startFrame, color: '#FF9800', label: 'Start', type: 'start' as const },
+      { frame: cue.hitFrame, color: '#F44336', label: 'Hit', type: 'hit' as const },
+      { frame: cue.endFrame, color: '#9C27B0', label: 'End', type: 'end' as const },
+    ];
+
+    markers.forEach(marker => {
+      const time = frameToSample(marker.frame) / 48000;
+      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      
+      const isHovered = hoveredMarker?.layerIndex === layerIndex && hoveredMarker?.markerType === marker.type;
+      const isDragged = isDragging && dragTarget?.stripType === 'marker' && dragTarget?.markerType === marker.type;
+      
+      ctx.strokeStyle = marker.color;
+      ctx.lineWidth = isHovered || isDragged ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(x, stripY);
+      ctx.lineTo(x, stripY + height);
+      ctx.stroke();
+      
+      ctx.fillStyle = marker.color;
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(marker.label, x + 3, stripY + 12);
+      
+      if (isHovered || isDragged) {
+        ctx.fillStyle = '#fff';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(`Frame ${marker.frame}`, x + 3, stripY + 26);
+      }
+    });
+  }, [hoveredMarker, isDragging, dragTarget]);
 
   // Draw function called by RAF
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !activeScene) return;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const width = canvas.width;
     const height = canvas.height;
+    const currentState = stateRef.current;
+    const scene = currentState.project.scenes[currentState.project.activeSceneIndex];
+    if (!scene) return;
 
-    // Clear canvas
+    const viewport = createViewport(width, video.currentTime);
+
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(0, 0, width, height);
 
-    // Calculate scroll offset (center playhead)
-    const centerX = width / 2;
-    const scrollOffset = videoTime * PIXELS_PER_SECOND;
+    const selectedLayerIndex = currentState.ui.selectedLayer;
+    const selectedLayerCue = scene.layers[selectedLayerIndex]?.cue || null;
 
-    // Draw each layer
+    drawTimeline(ctx, viewport, width, selectedLayerCue);
+
     let yOffset = TIMELINE_HEIGHT;
-    activeScene.layers.forEach((layer, layerIndex) => {
-      const isSelected = layerIndex === selectedLayer;
+    scene.layers.forEach((layer, layerIndex) => {
+      const isSelected = layerIndex === selectedLayerIndex;
 
       if (isSelected && layer.cue) {
-        // Draw full three strips for selected layer
-        drawFullStrip(ctx, layer.cue, 'waveform', yOffset, width, centerX, scrollOffset);
-        yOffset += STRIP_HEIGHT;
+        const cue = layer.cue;
         
-        drawFullStrip(ctx, layer.cue, 'pitch', yOffset, width, centerX, scrollOffset);
-        yOffset += STRIP_HEIGHT;
+        // Background
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT * 3);
         
-        drawFullStrip(ctx, layer.cue, 'intensity', yOffset, width, centerX, scrollOffset);
+        // Waveform strip
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.strokeStyle = '#444';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.fillStyle = '#aaa';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('WAVEFORM', 5, yOffset + 15);
+        
+        const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
+          ? dragTarget.dragCurve
+          : cue.waveform;
+        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport, width);
+        
+        // Pitch strip
+        yOffset += STRIP_HEIGHT;
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.fillStyle = '#aaa';
+        ctx.fillText('PITCH', 5, yOffset + 15);
+        
+        const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
+          ? dragTarget.dragCurve
+          : cue.pitch;
+        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, width);
+        
+        // Intensity strip
+        yOffset += STRIP_HEIGHT;
+        ctx.fillStyle = '#2a2a2a';
+        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
+        ctx.fillStyle = '#aaa';
+        ctx.fillText('INTENSITY', 5, yOffset + 15);
+        
+        const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
+          ? dragTarget.dragCurve
+          : cue.intensity;
+        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport, width);
+        
+        // Draw markers over all three strips
+        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport, width);
+        
         yOffset += STRIP_HEIGHT;
       } else {
-        // Draw thin summary row
-        drawSummaryRow(ctx, layer.cue, layerIndex, yOffset, width, centerX, scrollOffset);
+        // Summary row
+        ctx.fillStyle = '#222';
+        ctx.fillRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
+        ctx.fillStyle = '#888';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(`Layer ${layerIndex + 1}`, 5, yOffset + SUMMARY_ROW_HEIGHT / 2 + 3);
+        
+        if (layer.cue) {
+          const startTime = frameToSample(layer.cue.startFrame) / 48000;
+          const endTime = frameToSample(layer.cue.endFrame) / 48000;
+          const centerX = width / 2;
+          const startX = centerX + (startTime - viewport.centerTime) * viewport.pixelsPerSecond;
+          const endX = centerX + (endTime - viewport.centerTime) * viewport.pixelsPerSecond;
+          
+          ctx.fillStyle = '#4CAF5066';
+          ctx.fillRect(startX, yOffset + 2, endX - startX, SUMMARY_ROW_HEIGHT - 4);
+        }
+        
         yOffset += SUMMARY_ROW_HEIGHT;
       }
     });
@@ -83,12 +412,12 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
     ctx.strokeStyle = '#ff4444';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(centerX, 0);
-    ctx.lineTo(centerX, height);
+    ctx.moveTo(width / 2, 0);
+    ctx.lineTo(width / 2, height);
     ctx.stroke();
 
     rafRef.current = requestAnimationFrame(draw);
-  }, [activeScene, selectedLayer, videoTime, hoveredMarker, isDragging, dragTarget]);
+  }, [videoRef, drawTimeline, drawWaveformStrip, drawCurveStrip, drawMarkers, isDragging, dragTarget, hoveredMarker]);
 
   // Start RAF loop
   useEffect(() => {
@@ -101,416 +430,52 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
     };
   }, [draw]);
 
-  // Helper: Draw full strip
-  function drawFullStrip(
-    ctx: CanvasRenderingContext2D,
-    cue: Cue,
-    stripType: 'waveform' | 'pitch' | 'intensity',
-    y: number,
-    width: number,
-    centerX: number,
-    scrollOffset: number
-  ) {
-    const height = STRIP_HEIGHT;
+  // Helper: Get strip at Y position
+  const getStripAtY = useCallback((y: number): {
+    layerIndex: number;
+    stripType: 'waveform' | 'pitch' | 'intensity';
+    stripY: number;
+  } | null => {
+    let yOffset = TIMELINE_HEIGHT;
     
-    // Background
-    ctx.fillStyle = '#2a2a2a';
-    ctx.fillRect(0, y, width, height);
-
-    // Strip border
-    ctx.strokeStyle = '#444';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0, y, width, height);
-
-    // Get curve
-    const curve = stripType === 'waveform' ? cue.waveform : stripType === 'pitch' ? cue.pitch : cue.intensity;
-
-    // Draw curve
-    if (stripType === 'waveform') {
-      drawWaveformStrip(ctx, curve, cue, y, height, width, centerX, scrollOffset);
-    } else {
-      drawCurveStrip(ctx, curve, cue, y, height, width, centerX, scrollOffset);
-    }
-
-    // Draw markers
-    drawMarkers(ctx, cue, selectedLayer, y, height, centerX, scrollOffset);
-
-    // Label
-    ctx.fillStyle = '#aaa';
-    ctx.font = '12px sans-serif';
-    ctx.fillText(stripType.toUpperCase(), 5, y + 15);
-  }
-
-  // Helper: Draw waveform strip (tiled single-cycle)
-  function drawWaveformStrip(
-    ctx: CanvasRenderingContext2D,
-    curve: Curve,
-    cue: Cue,
-    y: number,
-    height: number,
-    width: number,
-    centerX: number,
-    scrollOffset: number
-  ) {
-    const startSample = frameToSample(cue.startFrame);
-    const endSample = frameToSample(cue.endFrame);
-    const cueDurationSamples = endSample - startSample;
-    
-    // Tile the waveform across cue duration
-    const cyclesPerCue = Math.max(1, Math.floor(cueDurationSamples / 2048));
-    const cycleDurationSamples = cueDurationSamples / cyclesPerCue;
-    
-    ctx.strokeStyle = '#4CAF50';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    
-    let first = true;
-    for (let sample = startSample; sample < endSample; sample += 100) {
-      const sampleTime = sample / 48000;
-      const x = centerX + (sampleTime * PIXELS_PER_SECOND) - scrollOffset;
+    for (let i = 0; i < activeScene.layers.length; i++) {
+      const layer = activeScene.layers[i];
+      const isSelected = i === selectedLayer;
       
-      if (x < -10 || x > width + 10) continue;
-      
-      // Determine position within cycle
-      const sampleInCue = sample - startSample;
-      const phase = (sampleInCue % cycleDurationSamples) / cycleDurationSamples;
-      
-      // Evaluate waveform at this phase
-      const value = evaluateCurve(curve, phase);
-      const plotY = y + height / 2 - (value * height * 0.4);
-      
-      if (first) {
-        ctx.moveTo(x, plotY);
-        first = false;
-      } else {
-        ctx.lineTo(x, plotY);
-      }
-    }
-    
-    ctx.stroke();
-  }
-
-  // Helper: Draw pitch/intensity curve strip
-  function drawCurveStrip(
-    ctx: CanvasRenderingContext2D,
-    curve: Curve,
-    cue: Cue,
-    y: number,
-    height: number,
-    width: number,
-    centerX: number,
-    scrollOffset: number
-  ) {
-    const startSample = frameToSample(cue.startFrame);
-    const endSample = frameToSample(cue.endFrame);
-    
-    ctx.strokeStyle = '#2196F3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    
-    let first = true;
-    for (let sample = startSample; sample < endSample; sample += 100) {
-      const sampleTime = sample / 48000;
-      const x = centerX + (sampleTime * PIXELS_PER_SECOND) - scrollOffset;
-      
-      if (x < -10 || x > width + 10) continue;
-      
-      // Map sample to curve x (normalized 0-1)
-      const sampleInCue = sample - startSample;
-      const cueDuration = endSample - startSample;
-      const hitSample = frameToSample(cue.hitFrame);
-      const hitInCue = hitSample - startSample;
-      
-      let curveX: number;
-      if (sampleInCue <= hitInCue) {
-        // Pre-hit: map to [0, 0.5]
-        curveX = (sampleInCue / hitInCue) * 0.5;
-      } else {
-        // Post-hit: map to [0.5, 1]
-        const postHitDuration = cueDuration - hitInCue;
-        const postHitSample = sampleInCue - hitInCue;
-        curveX = 0.5 + (postHitSample / postHitDuration) * 0.5;
-      }
-      
-      const value = evaluateCurve(curve, curveX);
-      const plotY = y + height - (value * height * 0.8) - (height * 0.1);
-      
-      if (first) {
-        ctx.moveTo(x, plotY);
-        first = false;
-      } else {
-        ctx.lineTo(x, plotY);
-      }
-    }
-    
-    ctx.stroke();
-
-    // Draw curve points
-    ctx.fillStyle = '#2196F3';
-    curve.points.forEach(point => {
-      // Map curve x to sample position
-      const hitSample = frameToSample(cue.hitFrame);
-      const startSample = frameToSample(cue.startFrame);
-      const endSample = frameToSample(cue.endFrame);
-      
-      let sample: number;
-      if (point.x <= 0.5) {
-        sample = startSample + (point.x / 0.5) * (hitSample - startSample);
-      } else {
-        sample = hitSample + ((point.x - 0.5) / 0.5) * (endSample - hitSample);
-      }
-      
-      const sampleTime = sample / 48000;
-      const x = centerX + (sampleTime * PIXELS_PER_SECOND) - scrollOffset;
-      
-      if (x < -10 || x > width + 10) return;
-      
-      const plotY = y + height - (point.y * height * 0.8) - (height * 0.1);
-      
-      ctx.beginPath();
-      ctx.arc(x, plotY, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-
-  // Helper: Draw summary row
-  function drawSummaryRow(
-    ctx: CanvasRenderingContext2D,
-    cue: Cue | null,
-    layerIndex: number,
-    y: number,
-    width: number,
-    centerX: number,
-    scrollOffset: number
-  ) {
-    const height = SUMMARY_ROW_HEIGHT;
-    
-    // Background
-    ctx.fillStyle = '#222';
-    ctx.fillRect(0, y, width, height);
-
-    // Border
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0, y, width, height);
-
-    // Label
-    ctx.fillStyle = '#888';
-    ctx.font = '10px sans-serif';
-    ctx.fillText(`Layer ${layerIndex + 1}`, 5, y + height / 2 + 3);
-
-    if (cue) {
-      // Draw simple waveform representation
-      const startTime = frameToSample(cue.startFrame) / 48000;
-      const endTime = frameToSample(cue.endFrame) / 48000;
-      const startX = centerX + (startTime * PIXELS_PER_SECOND) - scrollOffset;
-      const endX = centerX + (endTime * PIXELS_PER_SECOND) - scrollOffset;
-      
-      ctx.fillStyle = '#4CAF5066';
-      ctx.fillRect(startX, y + 2, endX - startX, height - 4);
-    }
-  }
-
-  // Helper: Draw markers
-  function drawMarkers(
-    ctx: CanvasRenderingContext2D,
-    cue: Cue,
-    layerIndex: number,
-    y: number,
-    height: number,
-    centerX: number,
-    scrollOffset: number
-  ) {
-    const markers = [
-      { frame: cue.startFrame, color: '#FF9800', label: 'S', type: 'start' as const },
-      { frame: cue.hitFrame, color: '#F44336', label: 'H', type: 'hit' as const },
-      { frame: cue.endFrame, color: '#9C27B0', label: 'E', type: 'end' as const },
-    ];
-
-    markers.forEach(marker => {
-      const time = frameToSample(marker.frame) / 48000;
-      const x = centerX + (time * PIXELS_PER_SECOND) - scrollOffset;
-      
-      const isHovered = hoveredMarker?.layerIndex === layerIndex && hoveredMarker?.markerType === marker.type;
-      const isDragged = isDragging && dragTarget?.stripType === 'marker' && dragTarget?.markerType === marker.type;
-      
-      // Draw marker line
-      ctx.strokeStyle = marker.color;
-      ctx.lineWidth = isHovered || isDragged ? 4 : 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + height);
-      ctx.stroke();
-      
-      // Draw marker label
-      ctx.fillStyle = marker.color;
-      ctx.font = 'bold 10px sans-serif';
-      ctx.fillText(marker.label, x + 3, y + 12);
-      
-      // Show frame number when hovered or dragging
-      if (isHovered || isDragged) {
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px sans-serif';
-        ctx.fillText(`Frame ${marker.frame}`, x + 3, y + 26);
-      }
-    });
-  }
-
-  // Helper: Convert canvas X to frame number
-  const canvasXToFrame = useCallback((canvasX: number, centerX: number, scrollOffset: number): number => {
-    const time = (canvasX - centerX + scrollOffset) / PIXELS_PER_SECOND;
-    return Math.floor(time * 24); // 24 fps
-  }, []);
-
-  // Helper: Convert canvas Y to curve value
-  const canvasYToCurveValue = useCallback((
-    canvasY: number,
-    stripY: number,
-    stripHeight: number,
-    min: number,
-    max: number
-  ): number => {
-    const relativeY = canvasY - stripY;
-    const normalizedY = 1 - (relativeY / stripHeight); // Flip: top = 1, bottom = 0
-    const value = min + normalizedY * (max - min);
-    return Math.max(min, Math.min(max, value));
-  }, []);
-
-  // Helper: Update curve points in a range
-  const updateCurvePoints = useCallback((
-    curve: Curve,
-    fromX: number,
-    toX: number,
-    value: number,
-    pointCount: number
-  ): Curve => {
-    const points: Point[] = [...curve.points];
-    
-    // Ensure curve has correct number of points
-    if (points.length !== pointCount) {
-      // Initialize with correct spacing
-      points.length = 0;
-      for (let i = 0; i < pointCount; i++) {
-        points.push({
-          x: i / (pointCount - 1),
-          y: 0.5, // Default middle value
-        });
-      }
-    }
-    
-    // Update points in range
-    const startIdx = Math.max(0, Math.floor(fromX * (pointCount - 1)));
-    const endIdx = Math.min(pointCount - 1, Math.ceil(toX * (pointCount - 1)));
-    
-    for (let i = startIdx; i <= endIdx; i++) {
-      const x = i / (pointCount - 1);
-      if (x >= fromX && x <= toX) {
-        points[i] = { x, y: value };
-      }
-    }
-    
-    return {
-      ...curve,
-      points,
-    };
-  }, []);
-
-  // Helper: Interpolate between two pointer positions and update curve
-  const interpolateCurveUpdate = useCallback((
-    curve: Curve,
-    fromX: number,
-    fromY: number,
-    toX: number,
-    toY: number,
-    pointCount: number,
-    isWaveform: boolean = false,
-    cue?: Cue
-  ): Curve => {
-    const points: Point[] = [...curve.points];
-    
-    // Ensure curve has correct number of points
-    if (points.length !== pointCount) {
-      points.length = 0;
-      for (let i = 0; i < pointCount; i++) {
-        points.push({
-          x: i / (pointCount - 1),
-          y: 0.5,
-        });
-      }
-    }
-    
-    if (isWaveform && cue) {
-      // For waveform, convert time-based X to phase-based X
-      const startSample = frameToSample(cue.startFrame);
-      const endSample = frameToSample(cue.endFrame);
-      const cueDurationSamples = endSample - startSample;
-      const cyclesPerCue = Math.max(1, Math.floor(cueDurationSamples / 2048));
-      const cycleDurationSamples = cueDurationSamples / cyclesPerCue;
-      
-      // Convert fromX and toX (time-based 0-1) to phase (0-1 within single cycle)
-      const fromSample = startSample + fromX * cueDurationSamples;
-      const toSample = startSample + toX * cueDurationSamples;
-      
-      const fromPhase = ((fromSample - startSample) % cycleDurationSamples) / cycleDurationSamples;
-      const toPhase = ((toSample - startSample) % cycleDurationSamples) / cycleDurationSamples;
-      
-      // Update all points between fromPhase and toPhase
-      const startPhase = Math.min(fromPhase, toPhase);
-      const endPhase = Math.max(fromPhase, toPhase);
-      
-      const startIdx = Math.max(0, Math.floor(startPhase * (pointCount - 1)));
-      const endIdx = Math.min(pointCount - 1, Math.ceil(endPhase * (pointCount - 1)));
-      
-      for (let i = startIdx; i <= endIdx; i++) {
-        const phase = i / (pointCount - 1);
+      if (isSelected && layer.cue) {
+        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+          return { layerIndex: i, stripType: 'waveform', stripY: yOffset };
+        }
+        yOffset += STRIP_HEIGHT;
         
-        // Linear interpolation between fromY and toY
-        const t = fromPhase === toPhase ? 0 : (phase - fromPhase) / (toPhase - fromPhase);
-        const y = fromY + t * (toY - fromY);
+        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+          return { layerIndex: i, stripType: 'pitch', stripY: yOffset };
+        }
+        yOffset += STRIP_HEIGHT;
         
-        points[i] = { x: phase, y };
-      }
-      
-    } else {
-      // For pitch/intensity, use time-based X directly
-      const startX = Math.max(0, Math.min(fromX, toX));
-      const endX = Math.min(1, Math.max(fromX, toX));
-      
-      const startIdx = Math.max(0, Math.floor(startX * (pointCount - 1)));
-      const endIdx = Math.min(pointCount - 1, Math.ceil(endX * (pointCount - 1)));
-      
-      for (let i = startIdx; i <= endIdx; i++) {
-        const x = i / (pointCount - 1);
-        
-        // Linear interpolation between fromY and toY
-        const t = fromX === toX ? 0 : (x - fromX) / (toX - fromX);
-        const y = fromY + t * (toY - fromY);
-        
-        points[i] = { x, y };
+        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+          return { layerIndex: i, stripType: 'intensity', stripY: yOffset };
+        }
+        yOffset += STRIP_HEIGHT;
+      } else {
+        yOffset += SUMMARY_ROW_HEIGHT;
       }
     }
     
-    return {
-      ...curve,
-      points,
-    };
-  }, []);
+    return null;
+  }, [activeScene, selectedLayer]);
 
   // Helper: Get marker at position
-  const getMarkerAtPosition = useCallback((
-    x: number,
-    y: number,
-    cue: Cue,
-    layerY: number,
-    stripCount: number,
-    centerX: number,
-    scrollOffset: number
-  ): 'start' | 'hit' | 'end' | null => {
-    const stripHeight = STRIP_HEIGHT;
-    const totalStripHeight = stripHeight * stripCount;
+  const getMarkerAtPosition = useCallback((x: number, y: number, cue: Cue, stripY: number): 'start' | 'hit' | 'end' | null => {
+    if (!videoRef.current) return null;
     
-    // Check if Y is within strip area
-    if (y < layerY || y > layerY + totalStripHeight) return null;
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    
+    const viewport = createViewport(canvas.width, videoRef.current.currentTime);
+    const centerX = canvas.width / 2;
+    
+    if (y < stripY || y > stripY + STRIP_HEIGHT * 3) return null;
     
     const markers = [
       { frame: cue.startFrame, type: 'start' as const },
@@ -520,7 +485,7 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
     
     for (const marker of markers) {
       const time = frameToSample(marker.frame) / 48000;
-      const markerX = centerX + (time * PIXELS_PER_SECOND) - scrollOffset;
+      const markerX = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
       
       if (Math.abs(x - markerX) <= MARKER_HIT_TOLERANCE) {
         return marker.type;
@@ -528,133 +493,126 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
     }
     
     return null;
-  }, []);
+  }, [videoRef]);
 
-  // Helper: Detect which strip was clicked
-  const getStripAtPosition = useCallback((
-    y: number,
-    layerIndex: number
-  ): { stripType: 'waveform' | 'pitch' | 'intensity'; stripY: number } | null => {
-    let yOffset = TIMELINE_HEIGHT;
-    
-    // Calculate Y offset for this layer
-    for (let i = 0; i < activeScene.layers.length; i++) {
-      const layer = activeScene.layers[i];
-      const isSelected = i === selectedLayer;
-      
-      if (isSelected && layer.cue) {
-        if (i === layerIndex) {
-          // This is the selected layer - check which strip
-          if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
-            return { stripType: 'waveform', stripY: yOffset };
-          }
-          yOffset += STRIP_HEIGHT;
-          
-          if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
-            return { stripType: 'pitch', stripY: yOffset };
-          }
-          yOffset += STRIP_HEIGHT;
-          
-          if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
-            return { stripType: 'intensity', stripY: yOffset };
-          }
-          return null;
-        }
-        yOffset += STRIP_HEIGHT * 3;
-      } else {
-        yOffset += SUMMARY_ROW_HEIGHT;
-      }
-    }
-    
-    return null;
-  }, [activeScene, selectedLayer]);
-
-  // Mouse interaction handlers
+  // Pointer handlers
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas || !activeScene) return;
+    const video = videoRef.current;
+    if (!canvas || !video || !activeScene) return;
 
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const centerX = canvas.width / 2;
-    const scrollOffset = videoTime * PIXELS_PER_SECOND;
+    const { x, y } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
+
+    // Check timeline click
+    if (y < TIMELINE_HEIGHT) {
+      const viewport = createViewport(canvas.width, video.currentTime);
+      const centerX = canvas.width / 2;
+      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickFrame = timeToFrame(clickTime);
+      
+      if (clickFrame >= 0 && clickFrame < activeScene.durationFrames) {
+        video.currentTime = frameSeekTime(clickFrame);
+        dispatch({ type: 'SET_CURRENT_FRAME', payload: clickFrame });
+        
+        setIsDragging(true);
+        setDragTarget({
+          layerIndex: selectedLayer,
+          stripType: 'timeline',
+        });
+        canvas.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
 
     const layer = activeScene.layers[selectedLayer];
     if (!layer || !layer.cue) return;
 
-    // Check for marker hit first
-    const markerType = getMarkerAtPosition(x, y, layer.cue, TIMELINE_HEIGHT, 3, centerX, scrollOffset);
-    
-    if (markerType) {
-      setIsDragging(true);
-      setDragTarget({
-        layerIndex: selectedLayer,
-        stripType: 'marker',
-        markerType,
-        lastPointerX: x,
-        lastPointerY: y,
-      });
-      return;
-    }
+    // Check for marker hit
+    const strip = getStripAtY(y);
+    if (strip && strip.layerIndex === selectedLayer) {
+      const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2));
+      
+      if (markerType) {
+        setIsDragging(true);
+        setDragTarget({
+          layerIndex: selectedLayer,
+          stripType: 'marker',
+          markerType,
+        });
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
 
-    // Check for strip drawing
-    const strip = getStripAtPosition(y, selectedLayer);
-    
-    if (strip) {
+      // Drawing on strip
+      const pointCount = strip.stripType === 'waveform' ? WAVEFORM_POINT_COUNT : CURVE_POINT_COUNT;
+      let curve = strip.stripType === 'waveform' ? layer.cue.waveform : strip.stripType === 'pitch' ? layer.cue.pitch : layer.cue.intensity;
+      
+      // Resample if wrong point count
+      if (curve.points.length !== pointCount) {
+        curve = resampleCurve(curve, pointCount);
+      }
+
+      const viewport = createViewport(canvas.width, video.currentTime);
+      const centerX = canvas.width / 2;
+      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      
+      let curveX: number;
+      if (strip.stripType === 'waveform') {
+        const startSample = frameToSample(layer.cue.startFrame);
+        const endSample = frameToSample(layer.cue.endFrame);
+        const cueDurationSamples = endSample - startSample;
+        const cycleDurationSamples = cueDurationSamples / Math.max(1, Math.floor(cueDurationSamples / 2048));
+        const clickSample = clickTime * 48000;
+        const sampleInCue = clickSample - startSample;
+        curveX = (sampleInCue % cycleDurationSamples) / cycleDurationSamples;
+      } else {
+        curveX = timeToCurveX(clickTime, layer.cue, 48000);
+      }
+      
+      const curveY = strip.stripType === 'waveform'
+        ? pixelToWaveformValue(y, strip.stripY, STRIP_HEIGHT)
+        : strip.stripType === 'pitch'
+          ? pixelToPitchValue(y, strip.stripY, STRIP_HEIGHT)
+          : pixelToIntensityValue(y, strip.stripY, STRIP_HEIGHT);
+      
+      // Update curve point
+      const newPoints = curve.points.map(p => ({...p}));
+      const idx = Math.round(curveX * (pointCount - 1));
+      if (idx >= 0 && idx < newPoints.length) {
+        newPoints[idx] = { x: newPoints[idx].x, y: curveY };
+      }
+      
       setIsDragging(true);
-      
-      // Calculate curve X and Y at this position
-      const curveX = canvasXToFrame(x, centerX, scrollOffset) / 24 / (frameToSample(activeScene.durationFrames) / 48000);
-      const min = strip.stripType === 'waveform' ? -1 : 0;
-      const max = strip.stripType === 'waveform' ? 1 : 1;
-      const curveY = canvasYToCurveValue(y, strip.stripY, STRIP_HEIGHT, min, max);
-      
       setDragTarget({
         layerIndex: selectedLayer,
         stripType: strip.stripType,
-        lastPointerX: x,
-        lastPointerY: y,
+        dragCurve: { ...curve, points: newPoints },
       });
-      
-      // Start drawing immediately
-      const pointCount = strip.stripType === 'waveform' ? WAVEFORM_POINT_COUNT : CURVE_POINT_COUNT;
-      let updatedCue = { ...layer.cue };
-      
-      if (strip.stripType === 'waveform') {
-        updatedCue.waveform = updateCurvePoints(updatedCue.waveform, curveX, curveX, curveY, pointCount);
-      } else if (strip.stripType === 'pitch') {
-        updatedCue.pitch = updateCurvePoints(updatedCue.pitch, curveX, curveX, curveY, pointCount);
-      } else {
-        updatedCue.intensity = updateCurvePoints(updatedCue.intensity, curveX, curveX, curveY, pointCount);
-      }
-      
-      dispatch({
-        type: 'UPDATE_CUE',
-        sceneIndex: state.project.activeSceneIndex,
-        layerIndex: selectedLayer,
-        cue: updatedCue,
-      });
+      canvas.setPointerCapture(e.pointerId);
     }
-  }, [activeScene, selectedLayer, videoTime, canvasXToFrame, canvasYToCurveValue, updateCurvePoints, getMarkerAtPosition, getStripAtPosition, state.project.activeSceneIndex, dispatch]);
+  }, [activeScene, selectedLayer, videoRef, getStripAtY, getMarkerAtPosition, resampleCurve, dispatch]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
-    if (!canvas || !activeScene) return;
+    const video = videoRef.current;
+    if (!canvas || !video || !activeScene) return;
 
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const centerX = canvas.width / 2;
-    const scrollOffset = videoTime * PIXELS_PER_SECOND;
+    const { x, y } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
 
     if (!isDragging || !dragTarget) {
-      // Hover detection for markers
+      // Hover detection
       const layer = activeScene.layers[selectedLayer];
       if (layer && layer.cue) {
-        const markerType = getMarkerAtPosition(x, y, layer.cue, TIMELINE_HEIGHT, 3, centerX, scrollOffset);
-        if (markerType) {
-          setHoveredMarker({ layerIndex: selectedLayer, markerType });
+        const strip = getStripAtY(y);
+        if (strip && strip.layerIndex === selectedLayer) {
+          const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2));
+          if (markerType) {
+            setHoveredMarker({ layerIndex: selectedLayer, markerType });
+          } else {
+            setHoveredMarker(null);
+          }
         } else {
           setHoveredMarker(null);
         }
@@ -665,70 +623,78 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
     const layer = activeScene.layers[dragTarget.layerIndex];
     if (!layer || !layer.cue) return;
 
-    if (dragTarget.stripType === 'marker') {
-      // Dragging a marker - update visual feedback
-      setDragTarget({ ...dragTarget, lastPointerX: x, lastPointerY: y });
+    if (dragTarget.stripType === 'timeline') {
+      const viewport = createViewport(canvas.width, video.currentTime);
+      const centerX = canvas.width / 2;
+      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickFrame = timeToFrame(clickTime);
       
-    } else {
-      // Drawing on a strip
-      const strip = getStripAtPosition(y, dragTarget.layerIndex);
+      if (clickFrame >= 0 && clickFrame < activeScene.durationFrames) {
+        video.currentTime = frameSeekTime(clickFrame);
+        dispatch({ type: 'SET_CURRENT_FRAME', payload: clickFrame });
+      }
+    } else if (dragTarget.stripType === 'marker') {
+      // Marker drag - no action here, handled in pointerUp
+    } else if (dragTarget.dragCurve) {
+      // Drawing on strip
+      const strip = getStripAtY(y);
       if (!strip || strip.stripType !== dragTarget.stripType) return;
+
+      const viewport = createViewport(canvas.width, video.currentTime);
+      const centerX = canvas.width / 2;
+      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
       
-      // Calculate curve coordinates
-      const time = (x - centerX + scrollOffset) / PIXELS_PER_SECOND;
-      const curveX = Math.max(0, Math.min(1, time / (frameToSample(activeScene.durationFrames) / 48000)));
-      
-      const min = strip.stripType === 'waveform' ? -1 : 0;
-      const max = strip.stripType === 'waveform' ? 1 : 1;
-      const curveY = canvasYToCurveValue(y, strip.stripY, STRIP_HEIGHT, min, max);
-      
-      // Get previous position for interpolation
-      const lastX = dragTarget.lastPointerX || x;
-      const lastY = dragTarget.lastPointerY || y;
-      const lastTime = (lastX - centerX + scrollOffset) / PIXELS_PER_SECOND;
-      const lastCurveX = Math.max(0, Math.min(1, lastTime / (frameToSample(activeScene.durationFrames) / 48000)));
-      const lastCurveY = canvasYToCurveValue(lastY, strip.stripY, STRIP_HEIGHT, min, max);
-      
-      // Interpolate and update curve
-      const pointCount = strip.stripType === 'waveform' ? WAVEFORM_POINT_COUNT : CURVE_POINT_COUNT;
-      let updatedCue = { ...layer.cue };
-      
+      let curveX: number;
       if (strip.stripType === 'waveform') {
-        updatedCue.waveform = interpolateCurveUpdate(updatedCue.waveform, lastCurveX, lastCurveY, curveX, curveY, pointCount, true, updatedCue);
-      } else if (strip.stripType === 'pitch') {
-        updatedCue.pitch = interpolateCurveUpdate(updatedCue.pitch, lastCurveX, lastCurveY, curveX, curveY, pointCount, false);
+        const startSample = frameToSample(layer.cue.startFrame);
+        const endSample = frameToSample(layer.cue.endFrame);
+        const cueDurationSamples = endSample - startSample;
+        const cycleDurationSamples = cueDurationSamples / Math.max(1, Math.floor(cueDurationSamples / 2048));
+        const clickSample = clickTime * 48000;
+        const sampleInCue = clickSample - startSample;
+        curveX = (sampleInCue % cycleDurationSamples) / cycleDurationSamples;
       } else {
-        updatedCue.intensity = interpolateCurveUpdate(updatedCue.intensity, lastCurveX, lastCurveY, curveX, curveY, pointCount, false);
+        curveX = timeToCurveX(clickTime, layer.cue, 48000);
       }
       
-      dispatch({
-        type: 'UPDATE_CUE',
-        sceneIndex: state.project.activeSceneIndex,
-        layerIndex: dragTarget.layerIndex,
-        cue: updatedCue,
-      });
+      const curveY = strip.stripType === 'waveform'
+        ? pixelToWaveformValue(y, strip.stripY, STRIP_HEIGHT)
+        : strip.stripType === 'pitch'
+          ? pixelToPitchValue(y, strip.stripY, STRIP_HEIGHT)
+          : pixelToIntensityValue(y, strip.stripY, STRIP_HEIGHT);
       
-      setDragTarget({ ...dragTarget, lastPointerX: x, lastPointerY: y });
+      const pointCount = strip.stripType === 'waveform' ? WAVEFORM_POINT_COUNT : CURVE_POINT_COUNT;
+      const newPoints = dragTarget.dragCurve.points.map(p => ({...p}));
+      const idx = Math.round(curveX * (pointCount - 1));
+      if (idx >= 0 && idx < newPoints.length) {
+        newPoints[idx] = { x: newPoints[idx].x, y: curveY };
+      }
+      
+      setDragTarget({
+        ...dragTarget,
+        dragCurve: { ...dragTarget.dragCurve, points: newPoints },
+      });
     }
-  }, [isDragging, dragTarget, activeScene, selectedLayer, videoTime, canvasXToFrame, canvasYToCurveValue, interpolateCurveUpdate, getMarkerAtPosition, getStripAtPosition, state.project.activeSceneIndex, dispatch]);
+  }, [isDragging, dragTarget, activeScene, selectedLayer, videoRef, getStripAtY, getMarkerAtPosition, dispatch]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDragging || !dragTarget) return;
-
     const canvas = canvasRef.current;
-    if (!canvas || !activeScene) return;
+    const video = videoRef.current;
+    if (!canvas || !video || !activeScene) return;
 
-    if (dragTarget.stripType === 'marker') {
-      const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const centerX = canvas.width / 2;
-      const scrollOffset = videoTime * PIXELS_PER_SECOND;
-      const frame = canvasXToFrame(x, centerX, scrollOffset);
-      
+    if (isDragging && dragTarget) {
       const layer = activeScene.layers[dragTarget.layerIndex];
-      if (layer && layer.cue && dragTarget.markerType) {
-        let updatedCue: Cue;
+      
+      if (dragTarget.stripType === 'marker' && layer && layer.cue && dragTarget.markerType) {
+        const rect = canvas.getBoundingClientRect();
+        const { x } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
         
+        const viewport = createViewport(canvas.width, video.currentTime);
+        const centerX = canvas.width / 2;
+        const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+        const frame = timeToFrame(clickTime);
+        
+        let updatedCue: Cue;
         if (dragTarget.markerType === 'start') {
           updatedCue = moveStart(layer.cue, frame, activeScene.durationFrames);
         } else if (dragTarget.markerType === 'end') {
@@ -743,15 +709,31 @@ export default function StripCanvas({ videoTime }: StripCanvasProps) {
           layerIndex: dragTarget.layerIndex,
           cue: updatedCue,
         });
+      } else if (dragTarget.dragCurve && layer && layer.cue) {
+        // Apply curve changes
+        let updatedCue = { ...layer.cue };
+        if (dragTarget.stripType === 'waveform') {
+          updatedCue.waveform = dragTarget.dragCurve;
+        } else if (dragTarget.stripType === 'pitch') {
+          updatedCue.pitch = dragTarget.dragCurve;
+        } else if (dragTarget.stripType === 'intensity') {
+          updatedCue.intensity = dragTarget.dragCurve;
+        }
+        
+        dispatch({
+          type: 'UPDATE_CUE',
+          sceneIndex: state.project.activeSceneIndex,
+          layerIndex: dragTarget.layerIndex,
+          cue: updatedCue,
+        });
       }
+      
+      canvas.releasePointerCapture(e.pointerId);
     }
-    
-    // Trigger re-render after edit
-    // TODO: Call renderCoordinator here
-    
+
     setIsDragging(false);
     setDragTarget(null);
-  }, [isDragging, dragTarget, activeScene, videoTime, canvasXToFrame, state.project.activeSceneIndex, dispatch]);
+  }, [isDragging, dragTarget, activeScene, videoRef, state.project.activeSceneIndex, dispatch]);
 
   if (!activeScene) {
     return <div className="strip-canvas-placeholder">No scene loaded</div>;
