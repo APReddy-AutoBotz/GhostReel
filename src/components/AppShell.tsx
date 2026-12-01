@@ -3,6 +3,7 @@ import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
 import { encodeWAV, parseWavHeader } from '../engine/wav';
+import { serializeProject, parseProject } from '../engine/projectIO';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
@@ -352,7 +353,7 @@ export default function AppShell() {
   // Handle save project
   const handleSaveProject = useCallback(() => {
     try {
-      const projectData = JSON.stringify(state.project, null, 2);
+      const projectData = serializeProject(state.project);
       const blob = new Blob([projectData], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -384,54 +385,16 @@ export default function AppShell() {
       
       try {
         const text = await file.text();
-        const loadedProject = JSON.parse(text);
+        const result = parseProject(text);
         
-        // Validate version
-        if (loadedProject.version !== '1.0') {
-          setProjectMessage(`Wrong version: ${loadedProject.version || 'missing'}. Expected 1.0.`);
+        if (!result.success) {
+          setProjectMessage(result.error);
           setTimeout(() => setProjectMessage(''), 5000);
           return;
         }
-        
-        // Validate required fields
-        if (!loadedProject.identityShelf || !Array.isArray(loadedProject.identityShelf)) {
-          setProjectMessage('Invalid project: missing identityShelf');
-          setTimeout(() => setProjectMessage(''), 5000);
-          return;
-        }
-        
-        if (!loadedProject.scenes || !Array.isArray(loadedProject.scenes) || loadedProject.scenes.length === 0) {
-          setProjectMessage('Invalid project: missing or empty scenes');
-          setTimeout(() => setProjectMessage(''), 5000);
-          return;
-        }
-        
-        // Validate activeSceneIndex
-        if (typeof loadedProject.activeSceneIndex !== 'number' || loadedProject.activeSceneIndex < 0 || loadedProject.activeSceneIndex >= loadedProject.scenes.length) {
-          loadedProject.activeSceneIndex = 0;
-        }
-        
-        // Validate and clamp cues
-        loadedProject.scenes.forEach((scene: any) => {
-          if (scene.layers && Array.isArray(scene.layers)) {
-            scene.layers.forEach((layer: any) => {
-              if (layer.cue) {
-                // Clamp frames to scene duration
-                layer.cue.startFrame = Math.max(0, Math.min(layer.cue.startFrame, scene.durationFrames - 1));
-                layer.cue.hitFrame = Math.max(layer.cue.startFrame + 1, Math.min(layer.cue.hitFrame, scene.durationFrames - 1));
-                layer.cue.endFrame = Math.max(layer.cue.hitFrame + 1, Math.min(layer.cue.endFrame, scene.durationFrames));
-                
-                // Enforce cue validity
-                if (layer.cue.startFrame >= layer.cue.hitFrame || layer.cue.hitFrame >= layer.cue.endFrame) {
-                  layer.cue = null;
-                }
-              }
-            });
-          }
-        });
         
         // Set the project
-        dispatch({ type: 'SET_PROJECT', payload: loadedProject });
+        dispatch({ type: 'SET_PROJECT', payload: result.project });
         dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
         dispatch({ type: 'SET_PLAYING', payload: false });
         
@@ -439,7 +402,7 @@ export default function AppShell() {
         setTimeout(() => setProjectMessage(''), 3000);
       } catch (error) {
         console.error('Load failed:', error);
-        setProjectMessage(`Load failed: ${error instanceof Error ? error.message : 'Invalid JSON'}`);
+        setProjectMessage(`Load failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setTimeout(() => setProjectMessage(''), 5000);
       }
     };

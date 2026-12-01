@@ -337,23 +337,23 @@ describe('VideoPlayer', () => {
     const shot1Button = screen.getByText('Shot 1');
     const shot2Button = screen.getByText('Shot 2');
 
-    // Verify Shot 1 is showing
+    // Verify Shot 1 is showing (192 frames = 8s, so 0-191)
     await waitFor(() => {
       expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument();
     });
 
-    // Switch to Shot 2
+    // Switch to Shot 2 (288 frames = 12s, so 0-287)
     fireEvent.click(shot2Button);
 
     await waitFor(() => {
-      expect(screen.getByText(/Frame 0 \/ 287/)).toBeInTheDocument(); // Shot 2 has 288 frames (12s)
+      expect(screen.getByText(/Frame 0 \/ 287/)).toBeInTheDocument();
     });
 
     // Switch back to Shot 1
     fireEvent.click(shot1Button);
 
     await waitFor(() => {
-      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument(); // Back to Shot 1
+      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument();
     });
   });
 });

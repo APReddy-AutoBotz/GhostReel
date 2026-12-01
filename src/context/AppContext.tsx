@@ -112,7 +112,7 @@ function createInitialState(): AppState {
         {
           videoSource: { type: 'bundled', name: 'shot2.mp4' },
           frameRate: 24,
-          durationFrames: 192, // 8 seconds at 24 fps (shot2.mp4)
+          durationFrames: 288, // 12 seconds at 24 fps (shot2.mp4)
           layers: [
             {
               cue: null,

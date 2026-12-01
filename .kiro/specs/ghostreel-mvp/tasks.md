@@ -535,13 +535,13 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Preserve identity shelf across scene switches
   - _Requirements: REQ-D3.1, REQ-D3.2, REQ-D3.3_
 
-- [ ] 55. Implement project serialization
+- [x] 55. Implement project serialization
   - Implement `serializeProject(project: Project): string` in `src/utils/project.ts`
   - Convert project to JSON with version '1.0'
   - Return JSON string
   - _Requirements: REQ-F1.1_
 
-- [ ] 56. Implement project deserialization with validation
+- [x] 56. Implement project deserialization with validation
   - Implement `deserializeProject(json: string): Project` in `src/utils/project.ts`
   - Parse JSON and check version === '1.0'
   - Allow projects with missing identity IDs (identityId is provenance only)
@@ -551,7 +551,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Substitute safe defaults for missing fields
   - _Requirements: REQ-F1.2, REQ-F1.3_
 
-- [ ] 57. Write property test for project serialization round trip
+- [x] 57. Write property test for project serialization round trip
   - **Property 3: Project Serialization Round Trip**
   - **Validates: Requirements REQ-F1.1, REQ-F1.2, REQ-F1.3**
   - For any valid project state, serializing to JSON and then deserializing produces equivalent project
@@ -561,14 +561,14 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 3: Project Serialization Round Trip`
   - _Requirements: REQ-F1.1, REQ-F1.2, REQ-F1.3_
 
-- [ ] 58. Implement project save and open UI
+- [x] 58. Implement project save and open UI
   - Add "Save Project" button that calls serializeProject and downloads JSON file
   - Add "Open Project" button that prompts for JSON file, calls deserializeProject, and loads result
   - For bundled videos, reload automatically
   - For user videos, prompt to re-select file and display expected fileName
   - _Requirements: REQ-F1.1, REQ-F1.2, REQ-F1.4, REQ-F1.5, REQ-F1.6_
 
-- [ ] 59. Implement undo/redo
+- [x] 59. Implement undo/redo
   - Create `src/utils/undo.ts`
   - On each edit action (draw, move marker, change level, apply identity, save snapshot, delete cue), deep-clone project state and push to undo stack
   - Maintain max 50 entries in undo stack

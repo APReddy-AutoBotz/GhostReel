@@ -389,64 +389,75 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     scene.layers.forEach((layer, layerIndex) => {
       const isSelected = layerIndex === selectedLayerIndex;
 
-      if (isSelected && layer.cue) {
-        // Use snapshot if comparison is active and snapshot exists
-        const cue = currentState.ui.comparisonActive && layer.snapshot ? layer.snapshot : layer.cue;
-        
-        // No explicit background - will be drawn by film strip function per strip
+      if (isSelected) {
+        // Always show three strips for selected layer
+        const cue = layer.cue && (currentState.ui.comparisonActive && layer.snapshot ? layer.snapshot : layer.cue);
         
         // Waveform strip
-        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, !!cue);
         // Label with dark background plate
         const labelText = 'Wave shape';
+        ctx.font = 'bold 10px sans-serif';
         const labelWidth = ctx.measureText(labelText).width + 8;
         ctx.fillStyle = '#14110e';
         ctx.fillRect(3, yOffset + 14, labelWidth, 12);
         ctx.fillStyle = '#ede8dd';
-        ctx.font = 'bold 10px sans-serif';
         ctx.fillText(labelText, 5, yOffset + 23);
         
-        const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
-          ? dragTarget.dragCurve
-          : cue.waveform;
-        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport, STRIP_HEIGHT);
+        if (cue) {
+          const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
+            ? dragTarget.dragCurve
+            : cue.waveform;
+          drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport, STRIP_HEIGHT);
+        }
         
         // Pitch strip
         yOffset += STRIP_HEIGHT;
-        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, !!cue);
         // Label with dark background plate
         const pitchLabelText = 'Pitch';
+        ctx.font = 'bold 10px sans-serif';
         const pitchLabelWidth = ctx.measureText(pitchLabelText).width + 8;
         ctx.fillStyle = '#14110e';
         ctx.fillRect(3, yOffset + 14, pitchLabelWidth, 12);
         ctx.fillStyle = '#ede8dd';
-        ctx.font = 'bold 10px sans-serif';
         ctx.fillText(pitchLabelText, 5, yOffset + 23);
         
-        const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
-          ? dragTarget.dragCurve
-          : cue.pitch;
-        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, STRIP_HEIGHT);
+        if (cue) {
+          const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
+            ? dragTarget.dragCurve
+            : cue.pitch;
+          drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, STRIP_HEIGHT);
+        } else {
+          // Draw centered message in middle strip when no cue
+          ctx.fillStyle = '#9a9184';
+          ctx.font = '14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Choose a recipe on the right to add a sound to this layer', width / 2, yOffset + STRIP_HEIGHT / 2);
+          ctx.textAlign = 'left';
+        }
         
         // Intensity strip
         yOffset += STRIP_HEIGHT;
-        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, !!cue);
         // Label with dark background plate
         const intensityLabelText = 'Loudness';
+        ctx.font = 'bold 10px sans-serif';
         const intensityLabelWidth = ctx.measureText(intensityLabelText).width + 8;
         ctx.fillStyle = '#14110e';
         ctx.fillRect(3, yOffset + 14, intensityLabelWidth, 12);
         ctx.fillStyle = '#ede8dd';
-        ctx.font = 'bold 10px sans-serif';
         ctx.fillText(intensityLabelText, 5, yOffset + 23);
         
-        const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
-          ? dragTarget.dragCurve
-          : cue.intensity;
-        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport, STRIP_HEIGHT);
-        
-        // Draw markers over all three strips
-        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport, STRIP_HEIGHT);
+        if (cue) {
+          const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
+            ? dragTarget.dragCurve
+            : cue.intensity;
+          drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport, STRIP_HEIGHT);
+          
+          // Draw markers over all three strips
+          drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport, STRIP_HEIGHT);
+        }
         
         yOffset += STRIP_HEIGHT;
       } else {

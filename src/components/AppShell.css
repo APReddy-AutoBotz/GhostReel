@@ -51,11 +51,17 @@
 /* Top Controls Bar */
 .top-controls {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 12px 20px;
   background-color: #121212;
   border-bottom: 2px solid #2a2a2a;
+  align-items: center;
+}
+
+.app-title {
+  flex-shrink: 0;
+  margin-right: auto;
 }
 
 .app-title h1 {
@@ -64,11 +70,13 @@
   font-weight: 300;
   letter-spacing: 0.5px;
   color: #f4f1ed;
+  white-space: nowrap;
 }
 
 .global-controls {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
 }
 
