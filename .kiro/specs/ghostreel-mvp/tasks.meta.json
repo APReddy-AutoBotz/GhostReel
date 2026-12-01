@@ -349,6 +349,77 @@
         "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
         "timestamp": 1796106267745
       }
+    ],
+    "32.1. Update RecipeSettings type with character parameters": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796112796813
+      }
+    ],
+    "32.2. Implement pulse modulation": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796112797013
+      }
+    ],
+    "32.3. Implement multi-voice rendering and vibrato": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796112797573
+      }
+    ],
+    "32.4. Update starter recipes with character parameters": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796112797944
+      }
+    ],
+    "38. Implement strip canvas rendering": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796112826767
+      },
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796115492926
+      }
+    ],
+    "39. Implement strip drawing interaction": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796114828519
+      },
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796115491676
+      }
+    ],
+    "40. Implement marker placement interaction": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796114828999
+      },
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796115492325
+      }
+    ],
+    "41. Implement recipe and identity application to empty layers": [
+      {
+        "executionId": "f1f82919-d709-4589-8e0f-1bde945d6bbd",
+        "chatSessionId": "sess_f97030cd-83c1-42b5-970a-52441b8573a0",
+        "timestamp": 1796115500550
+      }
     ]
   }
 }

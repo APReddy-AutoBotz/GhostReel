@@ -294,14 +294,14 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Ensure performance measurement is documented
   - Stop and wait for user
 
-- [ ] 32.1. Update RecipeSettings type with character parameters
+- [x] 32.1. Update RecipeSettings type with character parameters
   - Add optional fields to RecipeSettings interface in `src/types/index.ts`:
     - `voices?: { ratio: number; level: number }[]` (max 4 voices)
     - `pulse?: { startHz: number; hitHz: number; depth: number }`
     - `vibrato?: { hz: number; cents: number }`
   - _Requirements: REQ-B4.1, REQ-B4.2_
 
-- [ ] 32.2. Implement pulse modulation
+- [x] 32.2. Implement pulse modulation
   - Implement `pulseFactorAtSample(cue: Cue, sample: number, sampleRate: number): number` in `src/engine/synthesis.ts`
   - Calculate pulse phase cycles using the formula from design.md
   - Return modulation factor = 1 - depth * (1 - cosineSquared)
@@ -310,7 +310,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Non-finite values → neutral (depth=0)
   - _Requirements: REQ-B4.3, REQ-B4.4, REQ-B4.6_
 
-- [ ] 32.3. Implement multi-voice rendering and vibrato
+- [x] 32.3. Implement multi-voice rendering and vibrato
   - Update `renderCue` to support multiple voices:
     - Each voice has its own phase accumulator at freq * ratio (clamped to [20, 5000])
     - Sum all voice outputs weighted by their levels
@@ -324,7 +324,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Default if voices undefined: single voice at ratio=1, level=1
   - _Requirements: REQ-B4.3, REQ-B4.5, REQ-B4.6_
 
-- [ ] 32.4. Update starter recipes with character parameters
+- [x] 32.4. Update starter recipes with character parameters
   - Update all three recipes in `src/data/recipes.ts` with new waveforms, curves, and character parameters
   - Apply exact coordinates and parameters from design.md
   - **Tension Pulse:** voices, pulse
@@ -389,7 +389,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - If playing, swap to new buffer at current offset with 10ms crossfade
   - _Requirements: REQ-B1.6, REQ-C2.4_
 
-- [ ] 38. Implement strip canvas rendering
+- [x] 38. Implement strip canvas rendering
   - Create `src/components/StripCanvas.tsx`
   - Render three strips per layer (waveform, pitch, intensity) using Canvas 2D
   - Display cue markers (start, hit, end) on strips and timeline
@@ -397,20 +397,20 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - For waveform strip, tile single-cycle waveform across cue duration
   - _Requirements: REQ-A1.7, REQ-B1.1_
 
-- [ ] 39. Implement strip drawing interaction
+- [x] 39. Implement strip drawing interaction
   - Add mouse/pointer event handlers to StripCanvas
   - Support drawing new points and editing existing points
   - Update curve data in project state
   - Debounce re-render during drag (re-render on pointer-up only)
   - _Requirements: REQ-B1.1, REQ-B1.7_
 
-- [ ] 40. Implement marker placement interaction
+- [x] 40. Implement marker placement interaction
   - Add controls to place and drag start, hit, and end markers
   - Call cue-edit functions (moveStart, moveEnd, moveHit) from src/engine/cue.ts
   - Update project state with returned cue
   - _Requirements: REQ-C1.1, REQ-C1.2, REQ-C3.1, REQ-C3.2, REQ-C3.3, REQ-C3.4, REQ-C3.5_
 
-- [ ] 41. Implement recipe and identity application to empty layers
+- [x] 41. Implement recipe and identity application to empty layers
   - When applying a recipe or identity to an empty layer, create a new cue at the playhead position
   - Use default lead-in duration: 12 frames (0.5 seconds)
   - Use default tail duration: 12 frames (0.5 seconds)
