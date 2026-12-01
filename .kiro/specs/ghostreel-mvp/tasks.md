@@ -50,7 +50,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 - [x] 6. Write property test for timeline round trip (frame-sample-frame)
   - **Property 1: Timeline Conversion Round Trip (Frame-Sample-Frame)**
   - **Validates: Requirements REQ-C1.3, REQ-C1.4, REQ-C1.5**
-  - For any frame in [0, 1440], frame ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ sample ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ frame returns original frame
+  - For any frame in [0, 1440], frame ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ sample ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ frame returns original frame
   - Use fast-check with fc.integer({min: 0, max: 1440})
   - Run 100 iterations minimum
   - Tag: `// Feature: ghostreel-mvp, Property 1: Timeline Conversion Round Trip (Frame-Sample-Frame)`
@@ -59,7 +59,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 - [x] 7. Write property test for timeline round trip (frame-time-frame)
   - **Property 2: Timeline Conversion Round Trip (Frame-Time-Frame and Frame-SeekTime-Frame)**
   - **Validates: Requirements REQ-C1.3, REQ-C1.5**
-  - For any frame in [0, 1440], both frameToTime ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ timeToFrame and frameSeekTime ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ timeToFrame return original frame
+  - For any frame in [0, 1440], both frameToTime ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ timeToFrame and frameSeekTime ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ timeToFrame return original frame
   - Use fast-check with fc.integer({min: 0, max: 1440})
   - Run 100 iterations minimum
   - Tag: `// Feature: ghostreel-mvp, Property 2: Timeline Conversion Round Trip (Frame-Time-Frame and Frame-SeekTime-Frame)`
@@ -110,7 +110,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Returns the full set of per-octave band-limited tables (not one array)
   - Sample curve to 2048-point table
   - Remove DC offset
-  - Normalize peak to Ãƒâ€šÃ‚Â±1
+  - Normalize peak to ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â±1
   - Compute harmonics via FFT
   - Build per-octave band-limited tables (20 Hz to 2 kHz, clamp outside range)
   - _Requirements: REQ-B1.2_
@@ -131,7 +131,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - `moveEnd`: moves end frame, preserves start and hit frames
   - `moveHit`: moves all three markers to preserve lead-in and tail durations
   - Enforce cue validity: startFrame < hitFrame < endFrame with at least 1 frame margin
-  - Enforce scene-boundary limits: start ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¥ 0, end ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¤ durationFrames
+  - Enforce scene-boundary limits: start ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¥ 0, end ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¤ durationFrames
   - _Requirements: REQ-C1.1, REQ-C1.2, REQ-C3.1, REQ-C3.2, REQ-C3.3, REQ-C3.4, REQ-C3.5_
 
 - [x] 16. Write property test for move start preserves hit
@@ -202,7 +202,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 - [x] 23. Write property test for peak level ceiling
   - **Property 11: Peak Level Ceiling**
   - **Validates: Requirements REQ-G1.6**
-  - For any scene with valid cues, renderScene produces buffer with peak ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¤ 0.5 (within 1e-6 tolerance)
+  - For any scene with valid cues, renderScene produces buffer with peak ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¤ 0.5 (within 1e-6 tolerance)
   - Generate random scenes with fc.record
   - Run 100 iterations minimum
   - Tag: `// Feature: ghostreel-mvp, Property 11: Peak Level Ceiling`
@@ -211,7 +211,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 - [x] 24. Write property test for export duration accuracy
   - **Property 12: Export Duration Accuracy**
   - **Validates: Requirements REQ-G1.4, REQ-C1.4**
-  - For any scene with duration D frames, renderScene returns Float32Array of length exactly D ÃƒÆ’Ã¢â‚¬â€ 2000
+  - For any scene with duration D frames, renderScene returns Float32Array of length exactly D ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 2000
   - Generate scenes with random durations up to 1440 frames
   - Run 100 iterations minimum
   - Tag: `// Feature: ghostreel-mvp, Property 12: Export Duration Accuracy`
@@ -307,7 +307,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Return modulation factor = 1 - depth * (1 - cosineSquared)
   - Integrate into `cueGainAtSample` by multiplying the existing gain by pulseFactor
   - Clamp pulse parameters: startHz, hitHz [0, 40], depth [0, 1]
-  - Non-finite values ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ neutral (depth=0)
+  - Non-finite values ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ neutral (depth=0)
   - _Requirements: REQ-B4.3, REQ-B4.4, REQ-B4.6_
 
 - [x] 32.3. Implement multi-voice rendering and vibrato
@@ -316,11 +316,11 @@ Core strategy: Build the audio engine first with pure functions testable in Node
     - Sum all voice outputs weighted by their levels
     - Normalize by sum of levels
   - Implement vibrato modulation on base frequency before voice multiplication:
-    - freq *= exp((cents/1200) * ln(2) * sin(2ÃƒÂÃ¢â€šÂ¬ * hz * t))
+    - freq *= exp((cents/1200) * ln(2) * sin(2ÃƒÆ’Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ * hz * t))
     - t = (sample - startSample) / sampleRate
   - Clamp voice parameters: ratio [0.25, 8], level [0, 1]
   - Clamp vibrato parameters: hz [0, 20], cents [0, 200]
-  - Non-finite values ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ neutral defaults
+  - Non-finite values ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ neutral defaults
   - Default if voices undefined: single voice at ratio=1, level=1
   - _Requirements: REQ-B4.3, REQ-B4.5, REQ-B4.6_
 
@@ -353,7 +353,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Emit currentTime updates via requestAnimationFrame
   - Video control offers "Shot 1", "Shot 2" and "Open your own video"
   - Until two-scene task is done, choosing one replaces active scene's video and duration and clears its cues, but keeps identity shelf
-  - Validate duration ÃƒÂ¢Ã¢â‚¬Â°Ã‚Â¤ 60 seconds
+  - Validate duration ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°Ãƒâ€šÃ‚Â¤ 60 seconds
   - Require user confirmation of 24 fps frame rate
   - Show descriptive error for unsupported or too-long videos
   - _Requirements: REQ-A1.3, REQ-A1.4, REQ-A1.5, REQ-A1.6_
@@ -421,7 +421,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 - [x] 42. Display hit position in frames and samples
   - Add UI component to show hit marker position
-  - Format as "Frame {n} (Sample {n ÃƒÆ’Ã¢â‚¬â€ 2000})"
+  - Format as "Frame {n} (Sample {n ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 2000})"
   - Update when hit marker moves
   - _Requirements: REQ-C1.3_
 
@@ -528,7 +528,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Toggling compare on and off leaves current cue unchanged
   - _Requirements: REQ-E1.2, REQ-E1.3, REQ-E1.4_
 
-- [ ] 54. Implement two-scene project support
+- [x] 54. Implement two-scene project support
   - Extend project to hold up to 2 scenes with activeSceneIndex
   - Add scene switcher UI control
   - When switching scenes, re-render the new scene's audio

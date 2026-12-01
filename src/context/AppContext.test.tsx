@@ -16,7 +16,7 @@ describe('AppContext', () => {
     expect(result.current.state.project.identityShelf[1].name).toBe('Energy Build and Release');
     expect(result.current.state.project.identityShelf[2].name).toBe('Stylized Presence');
     
-    expect(result.current.state.project.scenes).toHaveLength(1); // One starter scene
+    expect(result.current.state.project.scenes).toHaveLength(2); // Two scenes (shot1 and shot2)
     const scene = result.current.state.project.scenes[0];
     expect(scene.videoSource).toEqual({ type: 'bundled', name: 'shot1.mp4' });
     expect(scene.frameRate).toBe(24);

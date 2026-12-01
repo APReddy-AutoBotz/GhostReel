@@ -1,4 +1,4 @@
-﻿import React, { createContext, useContext, useReducer, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, ReactNode } from 'react';
 import type { Project, Cue } from '../types';
 import { getStarterRecipes } from '../data/recipes';
 
@@ -92,6 +92,31 @@ function createInitialState(): AppState {
             {
               cue: starterCue,
               level: 1.0,
+              muted: false,
+              snapshot: null,
+            },
+            {
+              cue: null,
+              level: 0.8,
+              muted: false,
+              snapshot: null,
+            },
+            {
+              cue: null,
+              level: 0.8,
+              muted: false,
+              snapshot: null,
+            },
+          ],
+        },
+        {
+          videoSource: { type: 'bundled', name: 'shot2.mp4' },
+          frameRate: 24,
+          durationFrames: 192, // 8 seconds at 24 fps (shot2.mp4)
+          layers: [
+            {
+              cue: null,
+              level: 0.8,
               muted: false,
               snapshot: null,
             },
