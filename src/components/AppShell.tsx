@@ -2,7 +2,7 @@ import { useAppContext } from '../context/AppContext';
 import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
-import { encodeWAV } from '../engine/wav';
+import { encodeWAV, parseWavHeader } from '../engine/wav';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
@@ -21,6 +21,8 @@ export default function AppShell() {
   
   const [newIdentityName, setNewIdentityName] = useState('');
   const [exportMessage, setExportMessage] = useState<string>('');
+  const [exportedFileInfo, setExportedFileInfo] = useState<{ sampleRate: number; channels: number; bitDepth: number; duration: number; buffer: Float32Array } | null>(null);
+  const [verifyMessage, setVerifyMessage] = useState<string>('');
 
   // Sync playingRef with state
   useEffect(() => {
@@ -106,6 +108,11 @@ export default function AppShell() {
       
       // Render on demand if no buffer
       let buffer = currentBufferRef.current;
+      
+      // Use exported buffer if in verify mode
+      if (state.playback.mode === 'verifyExport' && state.playback.exportedAudioBuffer) {
+        buffer = state.playback.exportedAudioBuffer;
+      }
       if (!buffer) {
         try {
           const sceneToRender = getRenderScene();
@@ -383,7 +390,84 @@ export default function AppShell() {
       // Clear error message after 10 seconds
       setTimeout(() => setExportMessage(''), 10000);
     }
-  }, [activeScene]);
+  
+}, [activeScene]);
+
+  // Handle load exported file for verification
+  const handleLoadExportedFile = useCallback(async () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.wav,audio/wav';
+    
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      
+      try {
+        setVerifyMessage('Loading file...');
+        
+        const arrayBuffer = await file.arrayBuffer();
+        const headerInfo = parseWavHeader(arrayBuffer);
+        
+        // Show metadata
+        let message = `Loaded: ${headerInfo.sampleRate}Hz, ${headerInfo.channelCount}ch, ${headerInfo.bitDepth}-bit, ${headerInfo.durationSeconds.toFixed(2)}s`;
+        
+        // Check for mismatches
+        const expectedDuration = activeScene ? activeScene.durationFrames / 24 : 0;
+        if (headerInfo.sampleRate !== 48000) {
+          message += ' ⚠️ Expected 48000Hz';
+        }
+        if (headerInfo.channelCount !== 2) {
+          message += ' ⚠️ Expected 2 channels';
+        }
+        if (Math.abs(headerInfo.durationSeconds - expectedDuration) > 0.1) {
+          message += ` ⚠️ Expected ${expectedDuration.toFixed(2)}s`;
+        }
+        
+        // Decode audio using Web Audio
+        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const audioBuffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
+        
+        // Convert to mono Float32Array
+        const channelData = audioBuffer.getChannelData(0);
+        const monoBuffer = new Float32Array(channelData.length);
+        for (let i = 0; i < channelData.length; i++) {
+          monoBuffer[i] = channelData[i];
+        }
+        
+        setExportedFileInfo({
+          sampleRate: headerInfo.sampleRate,
+          channels: headerInfo.channelCount,
+          bitDepth: headerInfo.bitDepth,
+          duration: headerInfo.durationSeconds,
+          buffer: monoBuffer,
+        });
+        
+        // Set to verify mode
+        dispatch({ type: 'SET_PLAYBACK_MODE', payload: 'verifyExport' });
+        dispatch({ type: 'SET_EXPORTED_AUDIO_BUFFER', payload: monoBuffer });
+        
+        setVerifyMessage(message);
+        
+        // Clear after 10 seconds
+        setTimeout(() => setVerifyMessage(''), 10000);
+      } catch (error) {
+        console.error('Failed to load exported file:', error);
+        setVerifyMessage(`Failed to load: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        setTimeout(() => setVerifyMessage(''), 10000);
+      }
+    };
+    
+    input.click();
+  }, [activeScene, dispatch]);
+
+  // Handle switch back to live mix
+  const handleSwitchToLiveMix = useCallback(() => {
+    dispatch({ type: 'SET_PLAYBACK_MODE', payload: 'synthesis' });
+    dispatch({ type: 'SET_EXPORTED_AUDIO_BUFFER', payload: undefined });
+    setExportedFileInfo(null);
+    setVerifyMessage('');
+  }, [dispatch]);;
 
   if (state.ui.showTestPage) {
     return (
@@ -481,6 +565,26 @@ export default function AppShell() {
             Export Audio
           </button>
 
+          {/* Export Verification */}
+          <button
+            className="verify-button"
+            onClick={handleLoadExportedFile}
+            disabled={!activeScene}
+            title="Load exported WAV file for verification"
+          >
+            Check Exported File
+          </button>
+
+          {state.playback.mode === 'verifyExport' && (
+            <button
+              className="switch-mix-button"
+              onClick={handleSwitchToLiveMix}
+              title="Switch back to live synthesis"
+            >
+              Switch to Live Mix
+            </button>
+          )}
+
           {/* Test Page Toggle */}
           <button
             className="test-page-button"
@@ -495,6 +599,31 @@ export default function AppShell() {
       {exportMessage && (
         <div className="export-message">
           {exportMessage}
+        </div>
+      )}
+
+      {/* Verification Message */}
+      {verifyMessage && (
+        <div className="verify-message">
+          <p>{verifyMessage}</p>
+        </div>
+      )}
+
+      {/* Playback Source Label */}
+      {state.playback.mode === 'verifyExport' && exportedFileInfo && (
+        <div className="playback-source-label">
+          <strong>Playing: Exported File</strong>
+          {activeScene && activeScene.layers[state.ui.selectedLayer]?.cue && (
+            <span className="hit-info">
+              {' '}| Hit: Frame {activeScene.layers[state.ui.selectedLayer].cue!.hitFrame} 
+              (Sample {activeScene.layers[state.ui.selectedLayer].cue!.hitFrame * 2000})
+            </span>
+          )}
+        </div>
+      )}
+      {state.playback.mode === 'synthesis' && (
+        <div className="playback-source-label">
+          <strong>Playing: Live Mix</strong>
         </div>
       )}
 
