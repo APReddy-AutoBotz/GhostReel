@@ -48,18 +48,18 @@ export function moveEnd(cue: Cue, newEndFrame: number, sceneDurationFrames: numb
 
 /**
  * Moves the hit frame and adjusts start and end to preserve lead-in and tail durations.
- * Preserves (hit - start) and (end - hit) segment durations.
- * If the move would push any part outside the scene, limits the move.
+ * Preserves (hit - start) and (end - hit) segment durations in ALL cases.
+ * If the move would push markers outside scene boundaries, the move is limited.
  * 
  * @param cue - The cue to modify
  * @param newHitFrame - The new hit frame position
  * @param sceneDurationFrames - The scene duration to enforce boundaries
- * @returns A new cue with all three markers moved
+ * @returns A new cue with all three markers moved, preserving segment durations
  */
 export function moveHit(cue: Cue, newHitFrame: number, sceneDurationFrames: number): Cue {
   const hit = Math.floor(newHitFrame);
   
-  // Calculate current segment durations
+  // Calculate current segment durations (always preserved)
   const leadInDuration = cue.hitFrame - cue.startFrame;
   const tailDuration = cue.endFrame - cue.hitFrame;
   
@@ -80,25 +80,10 @@ export function moveHit(cue: Cue, newHitFrame: number, sceneDurationFrames: numb
     newEnd = sceneDurationFrames;
     newHit = sceneDurationFrames - tailDuration;
     newStart = newHit - leadInDuration;
-    
-    // Double-check we didn't go negative
-    if (newStart < 0) {
-      newStart = 0;
-      // Recalculate to fit within scene
-      const availableFrames = sceneDurationFrames;
-      const totalDuration = leadInDuration + tailDuration;
-      if (totalDuration > availableFrames) {
-        // Cue is too long for scene, proportionally reduce both segments
-        const ratio = availableFrames / totalDuration;
-        newHit = Math.floor(leadInDuration * ratio);
-        newEnd = availableFrames;
-      }
-    }
   }
   
-  // Final validity check
-  if (newStart >= newHit || newHit >= newEnd) {
-    // If we can't maintain validity, return original cue unchanged
+  // If still can't fit (cue longer than scene), return original unchanged
+  if (newStart < 0 || newStart >= newHit || newHit >= newEnd) {
     return cue;
   }
   

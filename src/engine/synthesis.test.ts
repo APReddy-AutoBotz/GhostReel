@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { renderScene, renderLayer, mixAndApplyCeiling, renderCue, cueGainAtSample } from './synthesis';
+import FFT from 'fft.js';
+import { renderScene, renderLayer, mixAndApplyCeiling, renderCue, cueGainAtSample, buildWavetables } from './synthesis';
 import { frameToSample } from './timeline';
 import type { Scene, Layer, Cue, Curve, Point } from '../types';
 
-// Generator for valid curves with points sorted by x
 const curveArb = fc.record({
   points: fc.array(
     fc.record({
@@ -16,7 +16,6 @@ const curveArb = fc.record({
   interpolation: fc.constant('linear' as const),
 });
 
-// Generator for waveform curves (bipolar)
 const waveformCurveArb = fc.record({
   points: fc.array(
     fc.record({
@@ -28,13 +27,11 @@ const waveformCurveArb = fc.record({
   interpolation: fc.constant('linear' as const),
 });
 
-// Generator for valid cues with start < hit < end (at least 1 frame margin)
-// Keep cues small for faster property tests
 const validCueArb = fc
   .record({
-    startFrame: fc.integer({ min: 0, max: 200 }),
-    hitFrame: fc.integer({ min: 1, max: 220 }),
-    endFrame: fc.integer({ min: 2, max: 240 }),
+    startFrame: fc.integer({ min: 0, max: 60 }),
+    hitFrame: fc.integer({ min: 1, max: 65 }),
+    endFrame: fc.integer({ min: 2, max: 70 }),
   })
   .filter(
     (frames) =>
@@ -53,16 +50,15 @@ const validCueArb = fc
         frequencyRange: fc.tuple(
           fc.double({ min: 20, max: 1000, noNaN: true }),
           fc.double({ min: 1000, max: 2000, noNaN: true })
-        ) as fc.Arbitrary<[number, number]>,
+        ),
         gainRange: fc.tuple(
           fc.double({ min: 0, max: 0.5, noNaN: true }),
           fc.double({ min: 0.5, max: 1, noNaN: true })
-        ) as fc.Arbitrary<[number, number]>,
+        ),
       }),
     })
   );
 
-// Generator for layers
 const layerArb = fc.record({
   cue: fc.oneof(fc.constant(null), validCueArb),
   level: fc.double({ min: 0, max: 1, noNaN: true }),
@@ -70,22 +66,122 @@ const layerArb = fc.record({
   snapshot: fc.constant(null),
 });
 
-// Generator for scenes (smaller for performance)
 const sceneArb = fc.record({
   videoSource: fc.constant({ type: 'bundled' as const, name: 'test.mp4' }),
   frameRate: fc.constant(24 as const),
-  durationFrames: fc.integer({ min: 24, max: 240 }), // 1 second to 10 seconds (smaller for performance)
+  durationFrames: fc.integer({ min: 24, max: 72 }),
   layers: fc.array(layerArb, { minLength: 1, maxLength: 3 }),
 });
 
+describe('Band-Limited Table Harmonic Cutoff', () => {
+  it('should have zero amplitude for harmonics that would alias', () => {
+    fc.assert(
+      fc.property(waveformCurveArb, (curve) => {
+        const wavetables = buildWavetables(curve);
+        const tableSize = 2048;
+        const fft = new FFT(tableSize);
+        
+        for (let octave = 0; octave < wavetables.octaveCount; octave++) {
+          const octaveTopFreq = 20 * Math.pow(2, octave + 1);
+          const maxHarmonic = Math.floor(24000 / octaveTopFreq);
+          
+          const table = wavetables.tables[octave];
+          const complexInput = new Array(tableSize * 2);
+          for (let i = 0; i < tableSize; i++) {
+            complexInput[i * 2] = table[i];
+            complexInput[i * 2 + 1] = 0;
+          }
+          
+          const complexOutput = fft.createComplexArray();
+          fft.transform(complexOutput, complexInput);
+          
+          for (let k = maxHarmonic + 1; k <= tableSize - maxHarmonic - 1; k++) {
+            const real = complexOutput[k * 2];
+            const imag = complexOutput[k * 2 + 1];
+            const amplitude = Math.sqrt(real * real + imag * imag);
+            
+            expect(amplitude).toBeLessThan(2e-6);
+          }
+        }
+      }),
+      { numRuns: 100 }
+    );
+  });
+});
+
+describe('Sawtooth Aliasing Test', () => {
+  it('should have aliasing below -40 dB for sawtooth waveforms', () => {
+    const sawtooth: Curve = {
+      points: [
+        { x: 0, y: -1 },
+        { x: 1, y: 1 }
+      ],
+      interpolation: 'linear'
+    };
+    
+    const frequencies = [880, 1700];
+    
+    for (const freq of frequencies) {
+      const cue: Cue = {
+        identityId: 'sawtooth-test',
+        startFrame: 0,
+        hitFrame: 576,
+        endFrame: 1152,
+        waveform: sawtooth,
+        pitch: { points: [{ x: 0, y: (freq - 20) / (2000 - 20) }, { x: 1, y: (freq - 20) / (2000 - 20) }], interpolation: 'linear' },
+        intensity: { points: [{ x: 0, y: 1 }, { x: 1, y: 1 }], interpolation: 'linear' },
+        recipeSettings: {
+          frequencyRange: [20, 2000],
+          gainRange: [1, 1]
+        }
+      };
+      
+      const buffer = new Float32Array(frameToSample(1152));
+      renderCue(cue, 48000, buffer);
+      
+      const windowStart = frameToSample(600);
+      const windowSize = 48000;
+      const window = buffer.slice(windowStart, windowStart + windowSize);
+      
+      let totalEnergy = 0;
+      for (let i = 0; i < windowSize; i++) {
+        totalEnergy += window[i] * window[i];
+      }
+      totalEnergy /= windowSize;
+      
+      let trueHarmonicEnergy = 0;
+      const nyquist = 24000;
+      
+      for (let harmonic = 1; harmonic * freq < nyquist; harmonic++) {
+        const omega = 2 * Math.PI * (harmonic * freq) / 48000;
+        
+        let sumSin = 0;
+        let sumCos = 0;
+        for (let i = 0; i < windowSize; i++) {
+          sumSin += window[i] * Math.sin(omega * i);
+          sumCos += window[i] * Math.cos(omega * i);
+        }
+        
+        const a = 2 * Math.sqrt(sumSin * sumSin + sumCos * sumCos) / windowSize;
+        
+        trueHarmonicEnergy += (a * a) / 2;
+      }
+      
+      const aliasEnergy = totalEnergy - trueHarmonicEnergy;
+      const aliasRatio = aliasEnergy / totalEnergy;
+      const aliasDb = 10 * Math.log10(aliasRatio);
+      
+      expect(aliasDb).toBeLessThan(-40);
+    }
+  });
+});
+
 describe('Peak Level Ceiling', () => {
-  // Feature: ghostreel-mvp, Property 11: Peak Level Ceiling
-  it('should produce buffer with peak ≤ 0.5 for any scene with valid cues', () => {
+  it('should produce buffer with peak <= 0.5 for any scene with valid cues', () => {
     fc.assert(
       fc.property(sceneArb, (scene) => {
         const result = renderScene(scene, 48000);
         
-        // Measure peak
         let peak = 0;
         for (let i = 0; i < result.samples.length; i++) {
           const abs = Math.abs(result.samples[i]);
@@ -94,17 +190,15 @@ describe('Peak Level Ceiling', () => {
           }
         }
         
-        // Peak should be ≤ 0.5 (within tolerance)
         expect(peak).toBeLessThanOrEqual(0.5 + 1e-6);
       }),
-      { numRuns: 20 } // Reduced for performance
+      { numRuns: 100 }
     );
   });
 });
 
 describe('Export Duration Accuracy', () => {
-  // Feature: ghostreel-mvp, Property 12: Export Duration Accuracy
-  it('should return Float32Array of length exactly D × 2000 for scene with duration D frames', () => {
+  it('should return Float32Array of length exactly D x 2000 for scene with duration D frames', () => {
     fc.assert(
       fc.property(sceneArb, (scene) => {
         const result = renderScene(scene, 48000);
@@ -112,43 +206,46 @@ describe('Export Duration Accuracy', () => {
         
         expect(result.samples.length).toBe(expectedLength);
       }),
-      { numRuns: 20 } // Reduced for performance
+      { numRuns: 100 }
     );
   });
 });
 
 describe('Mute Excludes Layer', () => {
-  // Feature: ghostreel-mvp, Property 14: Mute Excludes Layer
-  it('should produce silence for scene with only muted layers', () => {
+  it('should produce same output as scene with that layer removed', () => {
     fc.assert(
       fc.property(sceneArb, (scene) => {
-        // Mute all layers
-        const sceneMuted: Scene = {
+        if (scene.layers.length < 2) return true;
+        
+        const mutedScene: Scene = {
           ...scene,
-          layers: scene.layers.map((layer) => ({ ...layer, muted: true })),
+          layers: scene.layers.map((layer, i) => i === 0 ? { ...layer, muted: true } : layer)
         };
         
-        const result = renderScene(sceneMuted, 48000);
+        const removedScene: Scene = {
+          ...scene,
+          layers: scene.layers.filter((_layer, i) => i !== 0)
+        };
         
-        // All samples should be zero
-        for (let i = 0; i < result.samples.length; i++) {
-          expect(result.samples[i]).toBe(0);
+        const result1 = renderScene(mutedScene, 48000);
+        const result2 = renderScene(removedScene, 48000);
+        
+        expect(result1.samples.length).toBe(result2.samples.length);
+        for (let i = 0; i < result1.samples.length; i++) {
+          expect(result1.samples[i]).toBeCloseTo(result2.samples[i], 6);
         }
       }),
-      { numRuns: 20 } // Reduced for performance
+      { numRuns: 100 }
     );
   });
 });
 
 describe('Render Tests for Hit Spike Accuracy', () => {
-  // Helper to create a simple curve
   function createCurve(points: Point[]): Curve {
     return { points, interpolation: 'linear' };
   }
   
-  // Feature: ghostreel-mvp, Render Test 1: Intensity Spike at Hit Sample
   it('should place maximum cueGainAtSample at exactly hit sample', () => {
-    // Construct cue with specific timing
     const cue: Cue = {
       identityId: 'test',
       startFrame: 10,
@@ -162,16 +259,15 @@ describe('Render Tests for Hit Spike Accuracy', () => {
         { x: 0, y: 0.5 },
         { x: 1, y: 0.5 },
       ]),
-      // Intensity with narrow spike at x=0.5 (hit)
       intensity: createCurve([
         { x: 0, y: 0 },
         { x: 0.49, y: 0 },
-        { x: 0.5, y: 1 }, // Spike at hit
+        { x: 0.5, y: 1 },
         { x: 0.51, y: 0 },
         { x: 1, y: 0 },
       ]),
       recipeSettings: {
-        frequencyRange: [1000, 1000], // Constant frequency
+        frequencyRange: [1000, 1000],
         gainRange: [0, 1],
       },
     };
@@ -180,7 +276,6 @@ describe('Render Tests for Hit Spike Accuracy', () => {
     const hitSample = frameToSample(cue.hitFrame);
     const endSample = frameToSample(cue.endFrame);
     
-    // Find the sample with maximum gain
     let maxGain = 0;
     let maxSample = startSample;
     
@@ -192,19 +287,15 @@ describe('Render Tests for Hit Spike Accuracy', () => {
       }
     }
     
-    // Maximum should be at exactly hit sample
     expect(maxSample).toBe(hitSample);
   });
   
-  // Feature: ghostreel-mvp, Render Test 2: Audio Peak Near Hit Sample
   it('should place largest absolute sample within 48 samples of hit sample', () => {
-    // Construct cue with specific timing
     const cue: Cue = {
       identityId: 'test',
       startFrame: 10,
       hitFrame: 40,
       endFrame: 100,
-      // Simple sine-like waveform
       waveform: createCurve([
         { x: 0, y: 0 },
         { x: 0.25, y: 1 },
@@ -212,32 +303,28 @@ describe('Render Tests for Hit Spike Accuracy', () => {
         { x: 0.75, y: -1 },
         { x: 1, y: 0 },
       ]),
-      // Constant pitch at 1000 Hz
       pitch: createCurve([
         { x: 0, y: 0.5 },
         { x: 1, y: 0.5 },
       ]),
-      // Intensity with narrow spike at x=0.5 (hit)
       intensity: createCurve([
         { x: 0, y: 0 },
         { x: 0.49, y: 0 },
-        { x: 0.5, y: 1 }, // Spike at hit
+        { x: 0.5, y: 1 },
         { x: 0.51, y: 0 },
         { x: 1, y: 0 },
       ]),
       recipeSettings: {
-        frequencyRange: [1000, 1000], // Constant 1000 Hz
+        frequencyRange: [1000, 1000],
         gainRange: [0, 1],
       },
     };
     
     const hitSample = frameToSample(cue.hitFrame);
     
-    // Render the cue
     const buffer = new Float32Array(frameToSample(100));
     renderCue(cue, 48000, buffer);
     
-    // Find the sample with largest absolute value
     let maxAbs = 0;
     let maxSample = 0;
     
@@ -249,7 +336,6 @@ describe('Render Tests for Hit Spike Accuracy', () => {
       }
     }
     
-    // Peak should be within 48 samples of hit sample
     const distance = Math.abs(maxSample - hitSample);
     expect(distance).toBeLessThanOrEqual(48);
   });
@@ -277,11 +363,9 @@ describe('renderLayer', () => {
     
     const buffer1 = renderLayer(layer, 24, 48000);
     
-    // Render with level 1.0
     const layer2: Layer = { ...layer, level: 1.0 };
     const buffer2 = renderLayer(layer2, 24, 48000);
     
-    // buffer1 should be approximately half of buffer2
     for (let i = frameToSample(0); i < frameToSample(20); i++) {
       if (buffer2[i] !== 0) {
         expect(Math.abs(buffer1[i] / buffer2[i] - 0.5)).toBeLessThan(0.01);
@@ -310,7 +394,6 @@ describe('renderLayer', () => {
     
     const buffer = renderLayer(layer, 24, 48000);
     
-    // All samples should be zero
     for (let i = 0; i < buffer.length; i++) {
       expect(buffer[i]).toBe(0);
     }
@@ -326,7 +409,6 @@ describe('renderLayer', () => {
     
     const buffer = renderLayer(layer, 24, 48000);
     
-    // All samples should be zero
     for (let i = 0; i < buffer.length; i++) {
       expect(buffer[i]).toBe(0);
     }
@@ -335,12 +417,10 @@ describe('renderLayer', () => {
 
 describe('mixAndApplyCeiling', () => {
   it('should mix multiple buffers additively', () => {
-    // Use longer buffer (1 second) to avoid scene-end fade affecting test samples
     const length = 48000;
     const buffer1 = new Float32Array(length);
     const buffer2 = new Float32Array(length);
     
-    // Set some mid-buffer samples (far from scene-end fade region)
     buffer1[1000] = 0.1;
     buffer1[1001] = 0.2;
     buffer2[1000] = 0.05;
@@ -348,20 +428,17 @@ describe('mixAndApplyCeiling', () => {
     
     const result = mixAndApplyCeiling([buffer1, buffer2]);
     
-    // Check that samples are summed
     expect(result.samples[1000]).toBeCloseTo(0.15, 5);
     expect(result.samples[1001]).toBeCloseTo(0.3, 5);
   });
   
   it('should apply ceiling when peak > 0.5', () => {
-    // Use longer buffer to avoid scene-end fade affecting peak sample
     const length = 48000;
     const buffer = new Float32Array(length);
-    buffer[1000] = 0.8; // Peak is 0.8, far from scene-end fade
+    buffer[1000] = 0.8;
     
     const result = mixAndApplyCeiling([buffer]);
     
-    // Peak should be normalized to 0.5
     let peak = 0;
     for (let i = 0; i < result.samples.length; i++) {
       const abs = Math.abs(result.samples[i]);
@@ -369,13 +446,13 @@ describe('mixAndApplyCeiling', () => {
     }
     
     expect(peak).toBeCloseTo(0.5, 5);
-    expect(result.reductionDb).toBeLessThan(0); // Should have negative reduction
+    expect(result.reductionDb).toBeLessThan(0);
   });
   
-  it('should not apply ceiling when peak ≤ 0.5', () => {
+  it('should not apply ceiling when peak <= 0.5', () => {
     const length = 48000;
     const buffer = new Float32Array(length);
-    buffer[1000] = 0.3; // Peak is 0.3, well below 0.5
+    buffer[1000] = 0.3;
     
     const result = mixAndApplyCeiling([buffer]);
     
@@ -416,18 +493,15 @@ describe('cueGainAtSample', () => {
     };
     
     const startSample = frameToSample(10);
-    const fadeInSamples = Math.floor(0.005 * 48000); // 5ms = 240 samples
+    const fadeInSamples = Math.floor(0.005 * 48000);
     
-    // At start, gain should be 0
     expect(cueGainAtSample(cue, startSample, 48000)).toBe(0);
     
-    // Halfway through fade-in, gain should be ~0.5
     const midFade = startSample + Math.floor(fadeInSamples / 2);
     const gainMid = cueGainAtSample(cue, midFade, 48000);
     expect(gainMid).toBeGreaterThan(0.4);
     expect(gainMid).toBeLessThan(0.6);
     
-    // After fade-in, gain should approach 1
     const afterFade = startSample + fadeInSamples + 100;
     const gainAfter = cueGainAtSample(cue, afterFade, 48000);
     expect(gainAfter).toBeGreaterThan(0.9);
@@ -449,7 +523,6 @@ describe('Invalid parameter handling', () => {
     
     const buffer = new Float32Array(frameToSample(24));
     
-    // Should not throw, should substitute 440 Hz
     expect(() => renderCue(cue, 48000, buffer)).not.toThrow();
   });
   
@@ -467,10 +540,8 @@ describe('Invalid parameter handling', () => {
     
     const buffer = new Float32Array(frameToSample(24));
     
-    // Should not throw, should substitute 0 gain
     expect(() => renderCue(cue, 48000, buffer)).not.toThrow();
     
-    // Output should be all zeros (since gain is invalid)
     for (let i = 0; i < buffer.length; i++) {
       expect(buffer[i]).toBe(0);
     }

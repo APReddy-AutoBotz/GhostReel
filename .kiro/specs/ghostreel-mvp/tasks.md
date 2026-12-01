@@ -105,7 +105,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Tag: `// Feature: ghostreel-mvp, Property 13: Pitch and Intensity Curve Evaluation Range`
   - _Requirements: REQ-B1.3, REQ-B1.4_
 
-- [x] 13. Implement wavetable preparation with band-limiting
+- [ ] 13. Implement wavetable preparation with band-limiting
   - Implement `buildWavetables(curve: Curve)` in `src/engine/synthesis.ts`
   - Returns the full set of per-octave band-limited tables (not one array)
   - Sample curve to 2048-point table
@@ -115,7 +115,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
   - Build per-octave band-limited tables (20 Hz to 2 kHz, clamp outside range)
   - _Requirements: REQ-B1.2_
 
-- [x] 14. Write property test for band-limited table harmonic cutoff
+- [ ] 14. Write property test for band-limited table harmonic cutoff
   - **Property: Band-Limited Table Harmonic Cutoff**
   - **Validates: Band-limiting removes harmonics that would alias**
   - For any octave table, verify that any harmonic whose frequency at the top of that octave exceeds 24 kHz has zero amplitude (within 1e-6 tolerance)
