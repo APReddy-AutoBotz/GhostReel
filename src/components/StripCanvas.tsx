@@ -142,6 +142,82 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     }
   }, []);
 
+  // Helper: Draw film-strip background with sprocket holes and frame lines
+  const drawFilmStripBackground = useCallback((
+    ctx: CanvasRenderingContext2D,
+    stripY: number,
+    height: number,
+    cue: Cue | null,
+    viewport: any,
+    isInCue: boolean
+  ) => {
+    const width = viewport.canvasWidth;
+    const BAND_HEIGHT = 12;
+    
+    // Film base color (warm dark)
+    const baseColor = isInCue && cue ? '#1a1715' : '#151312';
+    const bandColor = '#0d0c0b';
+    
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, stripY, width, height);
+    
+    // Top and bottom darker bands
+    ctx.fillStyle = bandColor;
+    ctx.fillRect(0, stripY, width, BAND_HEIGHT);
+    ctx.fillRect(0, stripY + height - BAND_HEIGHT, width, BAND_HEIGHT);
+    
+    // Sprocket holes - draw every 4 frames
+    const HOLE_WIDTH = 9;
+    const HOLE_HEIGHT = 6;
+    const HOLE_RADIUS = 2;
+    const FRAME_DURATION = 1 / 24; // seconds per frame
+    const HOLE_INTERVAL = 4 * FRAME_DURATION; // every 4 frames
+    
+    ctx.fillStyle = '#0a0a0a';
+    
+    const startTime = viewport.centerTime - 3;
+    const endTime = viewport.centerTime + 3;
+    
+    // Find first hole position
+    let holeTime = Math.floor(startTime / HOLE_INTERVAL) * HOLE_INTERVAL;
+    
+    while (holeTime <= endTime) {
+      const x = timeToX(holeTime, viewport);
+      
+      // Top band hole
+      ctx.beginPath();
+      ctx.roundRect(x - HOLE_WIDTH / 2, stripY + (BAND_HEIGHT - HOLE_HEIGHT) / 2, HOLE_WIDTH, HOLE_HEIGHT, HOLE_RADIUS);
+      ctx.fill();
+      
+      // Bottom band hole
+      ctx.beginPath();
+      ctx.roundRect(x - HOLE_WIDTH / 2, stripY + height - BAND_HEIGHT + (BAND_HEIGHT - HOLE_HEIGHT) / 2, HOLE_WIDTH, HOLE_HEIGHT, HOLE_RADIUS);
+      ctx.fill();
+      
+      holeTime += HOLE_INTERVAL;
+    }
+    
+    // Faint frame lines every 24 frames (1 second) with second numbers
+    ctx.strokeStyle = '#252320';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#3a3734';
+    ctx.font = '9px "Courier New", monospace';
+    ctx.textAlign = 'left';
+    
+    for (let t = Math.floor(startTime); t <= Math.ceil(endTime); t++) {
+      if (t < 0) continue;
+      const x = timeToX(t, viewport);
+      
+      ctx.beginPath();
+      ctx.moveTo(x, stripY + BAND_HEIGHT);
+      ctx.lineTo(x, stripY + height - BAND_HEIGHT);
+      ctx.stroke();
+      
+      // Second number in top band
+      ctx.fillText(`${t}s`, x + 2, stripY + 9);
+    }
+  }, []);
+
   // Helper: Draw waveform strip with tiles
   const drawWaveformStrip = useCallback((
     ctx: CanvasRenderingContext2D,
@@ -160,7 +236,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const tileWidthPx = 120;
     const tileWidthTime = tileWidthPx / viewport.pixelsPerSecond;
     
-    ctx.strokeStyle = '#f4f1ed';
+    ctx.strokeStyle = '#ede8dd';
     ctx.lineWidth = 2;
     
     // Draw tiles
@@ -209,7 +285,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
     
-    ctx.strokeStyle = '#f4f1ed';
+    ctx.strokeStyle = '#ede8dd';
     ctx.lineWidth = 2;
     ctx.beginPath();
     
@@ -267,14 +343,14 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       ctx.lineTo(x, stripY + height);
       ctx.stroke();
       
-      ctx.fillStyle = marker.color;
-      ctx.font = 'bold 10px sans-serif';
-      ctx.fillText(marker.label, x + 3, stripY + 12);
+      ctx.fillStyle = marker.color === '#c41e3a' ? '#c41e3a' : '#ede8dd';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillText(marker.label, x + 3, stripY + 9);
       
       if (isHovered || isDragged) {
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px sans-serif';
-        ctx.fillText(`Frame ${marker.frame}`, x + 3, stripY + 26);
+        ctx.fillStyle = '#ede8dd';
+        ctx.font = '9px monospace';
+        ctx.fillText(`F${marker.frame}`, x + 3, stripY + 20);
       }
     });
   }, [hoveredMarker, isDragging, dragTarget]);
@@ -311,9 +387,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       if (isSelected && layer.cue) {
         const cue = layer.cue;
         
-        // Background
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT * 3);
+        // No explicit background - will be drawn by film strip function per strip
         
         // Waveform strip
         ctx.fillStyle = '#121212';
@@ -361,14 +435,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         yOffset += STRIP_HEIGHT;
       } else {
-        // Summary row
-        ctx.fillStyle = '#0f0f0f';
-        ctx.fillRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
-        ctx.strokeStyle = '#1a1a1a';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0, yOffset, width, SUMMARY_ROW_HEIGHT);
-        ctx.fillStyle = '#c8c5c0';
-        ctx.font = '10px sans-serif';
+        // Summary row - thin film strip
+        drawFilmStripBackground(ctx, yOffset, SUMMARY_ROW_HEIGHT, null, viewport, false);
+        ctx.fillStyle = '#ede8dd';
+        ctx.font = 'bold 9px sans-serif';
         ctx.fillText(`Layer ${layerIndex + 1}`, 5, yOffset + SUMMARY_ROW_HEIGHT / 2 + 3);
         
         if (layer.cue) {
@@ -386,7 +456,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     });
 
     // Draw fixed center playhead
-    ctx.strokeStyle = '#c41e3a';
+    ctx.strokeStyle = '#f4f1ed';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(width / 2, 0);
@@ -394,7 +464,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     ctx.stroke();
 
     rafRef.current = requestAnimationFrame(draw);
-  }, [videoRef, drawTimeline, drawWaveformStrip, drawCurveStrip, drawMarkers, isDragging, dragTarget, hoveredMarker]);
+  }, [videoRef, drawTimeline, drawFilmStripBackground, drawWaveformStrip, drawCurveStrip, drawMarkers, isDragging, dragTarget, hoveredMarker]);
 
   // Start RAF loop
   useEffect(() => {
