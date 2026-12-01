@@ -289,7 +289,6 @@ export function renderCue(cue: Cue, sampleRate: number, output: Float32Array): v
   const freqRange = maxFreq - minFreq;
   const minGain = cue.recipeSettings.gainRange[0];
   const maxGain = cue.recipeSettings.gainRange[1];
-  const gainRange = maxGain - minGain;
   const fadeInSamples = Math.floor(0.005 * sampleRate);
   const fadeOutSamples = Math.floor(0.020 * sampleRate);
   
