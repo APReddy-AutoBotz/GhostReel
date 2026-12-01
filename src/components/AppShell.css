@@ -165,7 +165,7 @@ input[type="range"] {
 }
 
 /* Export Button */
-.export-button {
+.export-button, .project-button {
   padding: 8px 16px;
   background-color: #2a2a2a;
   color: #f4f1ed;
@@ -177,7 +177,7 @@ input[type="range"] {
   transition: all 0.2s;
 }
 
-.export-button:hover:not(:disabled) {
+.export-button:hover:not(:disabled), .project-button:hover {
   background-color: #d4a257;
   color: #0a0a0a;
 }

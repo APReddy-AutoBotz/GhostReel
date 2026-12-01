@@ -24,6 +24,7 @@ export default function AppShell() {
   const [snapshotSavedLayer, setSnapshotSavedLayer] = useState<number | null>(null);
   const [exportedFileInfo, setExportedFileInfo] = useState<{ sampleRate: number; channels: number; bitDepth: number; duration: number; buffer: Float32Array } | null>(null);
   const [verifyMessage, setVerifyMessage] = useState<string>('');
+  const [projectMessage, setProjectMessage] = useState<string>('');
 
   // Sync playingRef with state
   useEffect(() => {
@@ -348,6 +349,104 @@ export default function AppShell() {
     dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [state.project.identityShelf, dispatch]);
 
+  // Handle save project
+  const handleSaveProject = useCallback(() => {
+    try {
+      const projectData = JSON.stringify(state.project, null, 2);
+      const blob = new Blob([projectData], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ghostreel-project.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      setProjectMessage('Project saved');
+      setTimeout(() => setProjectMessage(''), 3000);
+    } catch (error) {
+      console.error('Save failed:', error);
+      setProjectMessage(`Save failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setTimeout(() => setProjectMessage(''), 5000);
+    }
+  }, [state.project]);
+
+  // Handle open project
+  const handleOpenProject = useCallback(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      
+      try {
+        const text = await file.text();
+        const loadedProject = JSON.parse(text);
+        
+        // Validate version
+        if (loadedProject.version !== '1.0') {
+          setProjectMessage(`Wrong version: ${loadedProject.version || 'missing'}. Expected 1.0.`);
+          setTimeout(() => setProjectMessage(''), 5000);
+          return;
+        }
+        
+        // Validate required fields
+        if (!loadedProject.identityShelf || !Array.isArray(loadedProject.identityShelf)) {
+          setProjectMessage('Invalid project: missing identityShelf');
+          setTimeout(() => setProjectMessage(''), 5000);
+          return;
+        }
+        
+        if (!loadedProject.scenes || !Array.isArray(loadedProject.scenes) || loadedProject.scenes.length === 0) {
+          setProjectMessage('Invalid project: missing or empty scenes');
+          setTimeout(() => setProjectMessage(''), 5000);
+          return;
+        }
+        
+        // Validate activeSceneIndex
+        if (typeof loadedProject.activeSceneIndex !== 'number' || loadedProject.activeSceneIndex < 0 || loadedProject.activeSceneIndex >= loadedProject.scenes.length) {
+          loadedProject.activeSceneIndex = 0;
+        }
+        
+        // Validate and clamp cues
+        loadedProject.scenes.forEach((scene: any) => {
+          if (scene.layers && Array.isArray(scene.layers)) {
+            scene.layers.forEach((layer: any) => {
+              if (layer.cue) {
+                // Clamp frames to scene duration
+                layer.cue.startFrame = Math.max(0, Math.min(layer.cue.startFrame, scene.durationFrames - 1));
+                layer.cue.hitFrame = Math.max(layer.cue.startFrame + 1, Math.min(layer.cue.hitFrame, scene.durationFrames - 1));
+                layer.cue.endFrame = Math.max(layer.cue.hitFrame + 1, Math.min(layer.cue.endFrame, scene.durationFrames));
+                
+                // Enforce cue validity
+                if (layer.cue.startFrame >= layer.cue.hitFrame || layer.cue.hitFrame >= layer.cue.endFrame) {
+                  layer.cue = null;
+                }
+              }
+            });
+          }
+        });
+        
+        // Set the project
+        dispatch({ type: 'SET_PROJECT', payload: loadedProject });
+        dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
+        dispatch({ type: 'SET_PLAYING', payload: false });
+        
+        setProjectMessage('Project loaded');
+        setTimeout(() => setProjectMessage(''), 3000);
+      } catch (error) {
+        console.error('Load failed:', error);
+        setProjectMessage(`Load failed: ${error instanceof Error ? error.message : 'Invalid JSON'}`);
+        setTimeout(() => setProjectMessage(''), 5000);
+      }
+    };
+    
+    input.click();
+  }, [dispatch]);
+
   // Handle export audio
   const handleExportAudio = useCallback(() => {
     if (!activeScene) {
@@ -556,6 +655,23 @@ export default function AppShell() {
             </button>
           </div>
 
+          {/* Save/Open Project */}
+          <button
+            className="project-button"
+            onClick={handleSaveProject}
+            title="Save project to JSON file"
+          >
+            Save Project
+          </button>
+          
+          <button
+            className="project-button"
+            onClick={handleOpenProject}
+            title="Open project from JSON file"
+          >
+            Open Project
+          </button>
+
           {/* Export Audio */}
           <button
             className="export-button"
@@ -600,6 +716,13 @@ export default function AppShell() {
       {exportMessage && (
         <div className="export-message">
           {exportMessage}
+        </div>
+      )}
+
+      {/* Project Message */}
+      {projectMessage && (
+        <div className="export-message">
+          {projectMessage}
         </div>
       )}
 
