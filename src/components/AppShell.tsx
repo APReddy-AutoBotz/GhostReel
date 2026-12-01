@@ -581,15 +581,20 @@ export default function AppShell() {
                 </div>
               )}
               {layer.snapshot && (
-                <button
-                  className="comparison-button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    dispatch({ type: 'SET_COMPARISON_ACTIVE', payload: !state.ui.comparisonActive });
-                  }}
-                >
-                  {state.ui.comparisonActive ? 'Hide' : 'Show'} Snapshot
-                </button>
+                <div className="comparison-controls">
+                  <span className="playing-label">
+                    {state.ui.comparisonActive ? 'Playing: Snapshot' : 'Playing: Current'}
+                  </span>
+                  <button
+                    className="comparison-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dispatch({ type: 'SET_COMPARISON_ACTIVE', payload: !state.ui.comparisonActive });
+                    }}
+                  >
+                    Compare
+                  </button>
+                </div>
               )}
             </div>
           ))}
