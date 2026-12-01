@@ -13,6 +13,8 @@ import {
   pixelToIntensityValue,
   waveformValueToPixel,
   pixelToWaveformValue,
+  timeToX,
+  xToTime,
 } from '../engine/stripGeometry';
 import type { Cue, Curve, Point } from '../types';
 import './StripCanvas.css';
@@ -86,10 +88,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
   const drawTimeline = useCallback((
     ctx: CanvasRenderingContext2D,
     viewport: any,
-    width: number,
     cue: Cue | null
   ) => {
     const height = TIMELINE_HEIGHT;
+    const width = viewport.canvasWidth;
     
     // Background
     ctx.fillStyle = '#1a1a1a';
@@ -103,11 +105,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     
     const startTime = viewport.centerTime - 3;
     const endTime = viewport.centerTime + 3;
-    const centerX = width / 2;
     
     for (let t = Math.floor(startTime); t <= Math.ceil(endTime); t++) {
       if (t < 0) continue;
-      const x = centerX + (t - viewport.centerTime) * viewport.pixelsPerSecond;
+      const x = timeToX(t, viewport);
       ctx.beginPath();
       ctx.moveTo(x, height - 10);
       ctx.lineTo(x, height);
@@ -125,7 +126,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
       markers.forEach(marker => {
         const time = frameToSample(marker.frame) / 48000;
-        const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+        const x = timeToX(time, viewport);
         
         ctx.strokeStyle = marker.color;
         ctx.lineWidth = 2;
@@ -147,11 +148,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     curve: Curve,
     cue: Cue,
     stripY: number,
-    viewport: any,
-    width: number
+    viewport: any
   ) => {
     const height = STRIP_HEIGHT;
-    const centerX = width / 2;
     
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
@@ -178,7 +177,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           const phase = (i / 100);
           const value = evaluateCurve(curve, phase);
           
-          const x = centerX + (t - viewport.centerTime) * viewport.pixelsPerSecond;
+          const x = timeToX(t, viewport);
           const y = waveformValueToPixel(value, stripY, height);
           
           if (first) {
@@ -203,11 +202,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     cue: Cue,
     stripY: number,
     stripType: 'pitch' | 'intensity',
-    viewport: any,
-    width: number
+    viewport: any
   ) => {
     const height = STRIP_HEIGHT;
-    const centerX = width / 2;
     
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
@@ -224,7 +221,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       const curveX = timeToCurveX(time, cue, 48000);
       const value = evaluateCurve(curve, curveX);
       
-      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      const x = timeToX(time, viewport);
       const y = stripType === 'pitch' 
         ? pitchValueToPixel(value, stripY, height)
         : intensityValueToPixel(value, stripY, height);
@@ -238,23 +235,6 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     }
     
     ctx.stroke();
-
-    // Draw curve points
-    ctx.fillStyle = '#2196F3';
-    curve.points.forEach(point => {
-      const time = timeToCurveX(point.x, cue, 48000) * (endSample - startSample) / 48000 + startSample / 48000;
-      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
-      
-      if (x < -10 || x > width + 10) return;
-      
-      const y = stripType === 'pitch'
-        ? pitchValueToPixel(point.y, stripY, height)
-        : intensityValueToPixel(point.y, stripY, height);
-      
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
   }, []);
 
   // Helper: Draw markers on strip
@@ -263,11 +243,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     cue: Cue,
     layerIndex: number,
     stripY: number,
-    viewport: any,
-    width: number
+    viewport: any
   ) => {
     const height = STRIP_HEIGHT * 3;
-    const centerX = width / 2;
     
     const markers = [
       { frame: cue.startFrame, color: '#FF9800', label: 'Start', type: 'start' as const },
@@ -277,7 +255,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
     markers.forEach(marker => {
       const time = frameToSample(marker.frame) / 48000;
-      const x = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      const x = timeToX(time, viewport);
       
       const isHovered = hoveredMarker?.layerIndex === layerIndex && hoveredMarker?.markerType === marker.type;
       const isDragged = isDragging && dragTarget?.stripType === 'marker' && dragTarget?.markerType === marker.type;
@@ -324,7 +302,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const selectedLayerIndex = currentState.ui.selectedLayer;
     const selectedLayerCue = scene.layers[selectedLayerIndex]?.cue || null;
 
-    drawTimeline(ctx, viewport, width, selectedLayerCue);
+    drawTimeline(ctx, viewport, selectedLayerCue);
 
     let yOffset = TIMELINE_HEIGHT;
     scene.layers.forEach((layer, layerIndex) => {
@@ -350,7 +328,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.waveform;
-        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport, width);
+        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport);
         
         // Pitch strip
         yOffset += STRIP_HEIGHT;
@@ -363,7 +341,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.pitch;
-        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, width);
+        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport);
         
         // Intensity strip
         yOffset += STRIP_HEIGHT;
@@ -376,10 +354,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.intensity;
-        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport, width);
+        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport);
         
         // Draw markers over all three strips
-        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport, width);
+        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport);
         
         yOffset += STRIP_HEIGHT;
       } else {
@@ -396,9 +374,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         if (layer.cue) {
           const startTime = frameToSample(layer.cue.startFrame) / 48000;
           const endTime = frameToSample(layer.cue.endFrame) / 48000;
-          const centerX = width / 2;
-          const startX = centerX + (startTime - viewport.centerTime) * viewport.pixelsPerSecond;
-          const endX = centerX + (endTime - viewport.centerTime) * viewport.pixelsPerSecond;
+          const startX = timeToX(startTime, viewport);
+          const endX = timeToX(endTime, viewport);
           
           ctx.fillStyle = '#4CAF5066';
           ctx.fillRect(startX, yOffset + 2, endX - startX, SUMMARY_ROW_HEIGHT - 4);
@@ -473,7 +450,6 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     if (!canvas) return null;
     
     const viewport = createViewport(canvas.width, videoRef.current.currentTime);
-    const centerX = canvas.width / 2;
     
     if (y < stripY || y > stripY + STRIP_HEIGHT * 3) return null;
     
@@ -485,7 +461,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     
     for (const marker of markers) {
       const time = frameToSample(marker.frame) / 48000;
-      const markerX = centerX + (time - viewport.centerTime) * viewport.pixelsPerSecond;
+      const markerX = timeToX(time, viewport);
       
       if (Math.abs(x - markerX) <= MARKER_HIT_TOLERANCE) {
         return marker.type;
@@ -507,8 +483,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     // Check timeline click
     if (y < TIMELINE_HEIGHT) {
       const viewport = createViewport(canvas.width, video.currentTime);
-      const centerX = canvas.width / 2;
-      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickTime = xToTime(x, viewport);
       const clickFrame = timeToFrame(clickTime);
       
       if (clickFrame >= 0 && clickFrame < activeScene.durationFrames) {
@@ -554,8 +529,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       }
 
       const viewport = createViewport(canvas.width, video.currentTime);
-      const centerX = canvas.width / 2;
-      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickTime = xToTime(x, viewport);
       
       let curveX: number;
       if (strip.stripType === 'waveform') {
@@ -625,8 +599,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
     if (dragTarget.stripType === 'timeline') {
       const viewport = createViewport(canvas.width, video.currentTime);
-      const centerX = canvas.width / 2;
-      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickTime = xToTime(x, viewport);
       const clickFrame = timeToFrame(clickTime);
       
       if (clickFrame >= 0 && clickFrame < activeScene.durationFrames) {
@@ -641,8 +614,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       if (!strip || strip.stripType !== dragTarget.stripType) return;
 
       const viewport = createViewport(canvas.width, video.currentTime);
-      const centerX = canvas.width / 2;
-      const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+      const clickTime = xToTime(x, viewport);
       
       let curveX: number;
       if (strip.stripType === 'waveform') {
@@ -690,8 +662,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const { x } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
         
         const viewport = createViewport(canvas.width, video.currentTime);
-        const centerX = canvas.width / 2;
-        const clickTime = viewport.centerTime + (x - centerX) / viewport.pixelsPerSecond;
+        const clickTime = xToTime(x, viewport);
         const frame = timeToFrame(clickTime);
         
         let updatedCue: Cue;

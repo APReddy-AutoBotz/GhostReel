@@ -139,7 +139,7 @@ describe('VideoPlayer', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/shot1.mp4/)).toBeInTheDocument();
-      expect(screen.getByText(/Frame 0 \/ 239/)).toBeInTheDocument();
+      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument();
     });
   });
 
@@ -298,8 +298,8 @@ describe('VideoPlayer', () => {
     fireEvent.click(shot1Button);
 
     await waitFor(() => {
-      expect(screen.getByText(/Frame 0 \/ 239/)).toBeInTheDocument();
-      expect(screen.getByText(/0.000s \/ 10.000s/)).toBeInTheDocument();
+      expect(screen.getByText(/Frame 0 \/ 191/)).toBeInTheDocument();
+      expect(screen.getByText(/0.000s \/ 8.000s/)).toBeInTheDocument();
     });
   });
 });

@@ -9,6 +9,7 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
   const internalVideoRef = useRef<HTMLVideoElement>(null);
   const videoRef = externalVideoRef || internalVideoRef;
   const rafRef = useRef<number | null>(null);
+  const lastFrameRef = useRef(-1);
   const [videoError, setVideoError] = useState<string>('');
   const [pendingVideoFile, setPendingVideoFile] = useState<{ file: File; fileName: string } | null>(null);
   const [showFrameRateConfirm, setShowFrameRateConfirm] = useState(false);
@@ -60,7 +61,11 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       // Clamp to scene duration
       const clampedFrame = Math.max(0, Math.min(frame, activeScene.durationFrames - 1));
       
-      dispatch({ type: 'SET_CURRENT_FRAME', payload: clampedFrame });
+      // Only dispatch if frame changed
+      if (clampedFrame !== lastFrameRef.current) {
+        dispatch({ type: 'SET_CURRENT_FRAME', payload: clampedFrame });
+        lastFrameRef.current = clampedFrame;
+      }
 
       // Check if we've reached the end
       if (video.ended || clampedFrame >= activeScene.durationFrames - 1) {
@@ -69,6 +74,7 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
         // Seek to start
         video.currentTime = 0;
         dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
+        lastFrameRef.current = 0;
       } else if (state.playback.isPlaying) {
         rafRef.current = requestAnimationFrame(updateFrame);
       }

@@ -11,10 +11,16 @@ export default function AppShell() {
   const { state, dispatch } = useAppContext();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentBufferRef = useRef<Float32Array | null>(null);
+  const playingRef = useRef(false);
 
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const canUndo = state.undoStack.length > 0;
   const canRedo = state.redoStack.length > 0;
+
+  // Sync playingRef with state
+  useEffect(() => {
+    playingRef.current = state.playback.isPlaying;
+  }, [state.playback.isPlaying]);
 
   // Effect 1: Re-render audio whenever scene or layer data changes
   useEffect(() => {
@@ -28,7 +34,7 @@ export default function AppShell() {
       currentBufferRef.current = renderResult.samples;
       
       // If playing, swap to new buffer
-      if (state.playback.isPlaying && videoRef.current) {
+      if (playingRef.current && videoRef.current) {
         stopPlayback();
         startPlayback(
           renderResult.samples,
@@ -43,17 +49,12 @@ export default function AppShell() {
       console.error('Failed to render scene:', error);
       currentBufferRef.current = null;
     }
-  }, [activeScene, state.playback.isPlaying, dispatch]);
+  }, [activeScene, dispatch]);
 
   // Effect 2: Update volume when volume changes
   useEffect(() => {
     setVolume(state.playback.volume);
   }, [state.playback.volume]);
-
-  // Effect 3: NO rendering or audio restart on isPlaying changes
-  useEffect(() => {
-    // This effect intentionally empty - isPlaying handled in Effect 1
-  }, [state.playback.isPlaying]);
 
   // Handle play/stop toggle
   const handlePlayStop = useCallback(() => {
@@ -326,7 +327,7 @@ export default function AppShell() {
             <div className="playhead-line" />
           </div>
           
-          <StripCanvas videoTime={videoRef.current?.currentTime || 0} />
+          <StripCanvas videoRef={videoRef} />
         </div>
 
         {/* Layer Controls */}

@@ -40,6 +40,16 @@ export function curveXToTime(curveX: number, cue: Cue, sampleRate: number): numb
   return sample / sampleRate;
 }
 
+// Convert time to canvas x coordinate
+export function timeToX(time: number, viewport: StripViewport): number {
+  return (time - viewport.centerTime) * viewport.pixelsPerSecond + viewport.canvasWidth / 2;
+}
+
+// Convert canvas x coordinate to time
+export function xToTime(x: number, viewport: StripViewport): number {
+  return (x - viewport.canvasWidth / 2) / viewport.pixelsPerSecond + viewport.centerTime;
+}
+
 // Pitch value <-> pixel mappings
 export function pitchValueToPixel(value: number, stripY: number, stripHeight: number): number {
   // value in [0, 1], bottom of strip is 0, top is 1
