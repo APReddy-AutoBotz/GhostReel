@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+﻿import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { timeToFrame, frameSeekTime, frameToTime } from '../engine/timeline';
 import type { Scene } from '../types';
@@ -61,21 +61,25 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       // Clamp to scene duration
       const clampedFrame = Math.max(0, Math.min(frame, activeScene.durationFrames - 1));
       
+      // Check if we've reached the end
+      if (video.ended || clampedFrame >= activeScene.durationFrames - 1) {
+        dispatch({ type: 'SET_PLAYING', payload: false });
+        video.pause();
+        // Seek to start and ensure frame 0 is displayed
+        video.currentTime = 0;
+        dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
+        lastFrameRef.current = 0;
+        return; // Don't schedule another RAF tick
+      }
+      
       // Only dispatch if frame changed
       if (clampedFrame !== lastFrameRef.current) {
         dispatch({ type: 'SET_CURRENT_FRAME', payload: clampedFrame });
         lastFrameRef.current = clampedFrame;
       }
 
-      // Check if we've reached the end
-      if (video.ended || clampedFrame >= activeScene.durationFrames - 1) {
-        dispatch({ type: 'SET_PLAYING', payload: false });
-        video.pause();
-        // Seek to start
-        video.currentTime = 0;
-        dispatch({ type: 'SET_CURRENT_FRAME', payload: 0 });
-        lastFrameRef.current = 0;
-      } else if (state.playback.isPlaying) {
+      // Schedule next frame if still playing
+      if (state.playback.isPlaying) {
         rafRef.current = requestAnimationFrame(updateFrame);
       }
     }

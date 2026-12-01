@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+﻿import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
 import {
   pitchValueToPixel,
@@ -11,6 +11,7 @@ import {
   xToTime,
   createViewport,
   timeToCurveX,
+  curveXToTime,
 } from './stripGeometry';
 import type { Cue } from '../types';
 
@@ -18,7 +19,7 @@ describe('stripGeometry', () => {
   it('pitch value->pixel->value round trip within ±1px tolerance', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: 0, max: 1 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
         fc.integer({ min: 50, max: 200 }),
         fc.integer({ min: 0, max: 500 }),
         (value, stripHeight, stripY) => {
@@ -34,7 +35,7 @@ describe('stripGeometry', () => {
   it('intensity value->pixel->value round trip within ±1px tolerance', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: 0, max: 1 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
         fc.integer({ min: 50, max: 200 }),
         fc.integer({ min: 0, max: 500 }),
         (value, stripHeight, stripY) => {
@@ -50,7 +51,7 @@ describe('stripGeometry', () => {
   it('waveform value->pixel->value round trip within ±1px tolerance', () => {
     fc.assert(
       fc.property(
-        fc.double({ min: -1, max: 1 }),
+        fc.double({ min: -1, max: 1, noNaN: true }),
         fc.integer({ min: 50, max: 200 }),
         fc.integer({ min: 0, max: 500 }),
         (value, stripHeight, stripY) => {
@@ -63,16 +64,20 @@ describe('stripGeometry', () => {
     );
   });
 
-  it('x->time->curveX->time->x round trip within ±1px for cue bounds', () => {
+  it('x->time->curveX->time->x round trip within ±1px for canvas x inside cue', () => {
     fc.assert(
       fc.property(
-        fc.integer({ min: 10, max: 100 }),
-        fc.integer({ min: 150, max: 300 }),
-        fc.integer({ min: 400, max: 600 }),
-        fc.integer({ min: 800, max: 1920 }),
-        fc.double({ min: 0, max: 10 }),
-        (startFrame, hitFrame, endFrame, canvasWidth, videoTime) => {
-          // Build valid cue
+        fc.integer({ min: 10, max: 100 }),      // startFrame
+        fc.integer({ min: 2, max: 50 }),        // margin to hit
+        fc.integer({ min: 2, max: 50 }),        // margin from hit to end
+        fc.integer({ min: 800, max: 1920 }),    // canvasWidth
+        fc.double({ min: 0, max: 10, noNaN: true }), // videoTime (viewport center)
+        fc.double({ min: 0, max: 1, noNaN: true }),  // position within cue (0=start, 0.5=hit, 1=end)
+        (startFrame, marginToHit, marginFromHit, canvasWidth, videoTime, cuePosition) => {
+          // Build valid cue with guaranteed margins
+          const hitFrame = startFrame + marginToHit;
+          const endFrame = hitFrame + marginFromHit;
+          
           const cue: Cue = {
             identityId: 'test',
             startFrame,
@@ -89,33 +94,26 @@ describe('stripGeometry', () => {
 
           const viewport = createViewport(canvasWidth, videoTime);
           
-          // Pick time inside cue bounds
+          // Pick a time inside the cue based on cuePosition
           const startTime = (startFrame * 2000) / 48000;
           const endTime = (endFrame * 2000) / 48000;
-          const midTime = (startTime + endTime) / 2;
+          const testTime = startTime + cuePosition * (endTime - startTime);
           
-          // Convert to x
-          const x = timeToX(midTime, viewport);
+          // Convert time to canvas x
+          const x = timeToX(testTime, viewport);
           
-          // Skip if x is off-canvas
+          // Skip if x is off-canvas (outside visible area)
           if (x < 0 || x > canvasWidth) {
-            return true;
+            return true; // discard this test case
           }
           
-          // Round trip: x -> time -> curveX -> time -> x
+          // Full round trip: x -> time -> curveX -> time -> x
           const time1 = xToTime(x, viewport);
           const curveX = timeToCurveX(time1, cue, 48000);
-          
-          // Skip if curveX out of bounds
-          if (curveX < 0 || curveX > 1) {
-            return true;
-          }
-          
-          // We can't reverse curveX->time without additional function,
-          // so test: x -> time -> x
-          const time2 = xToTime(x, viewport);
+          const time2 = curveXToTime(curveX, cue, 48000);
           const x2 = timeToX(time2, viewport);
           
+          // Allow ±1 pixel tolerance for the round trip
           expect(Math.abs(x - x2)).toBeLessThanOrEqual(1);
         }
       ),

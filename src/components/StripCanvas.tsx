@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+﻿import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { evaluateCurve } from '../engine/curves';
 import { frameToSample, timeToFrame, frameSeekTime } from '../engine/timeline';
@@ -714,6 +714,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     <canvas
       ref={canvasRef}
       className="strip-canvas"
+      role="img"
+      aria-label="Sound design strips showing waveform, pitch, and intensity curves with timeline and markers"
       width={1200}
       height={600}
       onPointerDown={handlePointerDown}
