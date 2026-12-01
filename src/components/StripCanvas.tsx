@@ -19,7 +19,7 @@ import {
 import type { Cue, Curve, Point } from '../types';
 import './StripCanvas.css';
 
-const STRIP_HEIGHT = 100; // Reduced from 120 to fit all layers
+// STRIP_HEIGHT is computed dynamically per frame
 const SUMMARY_ROW_HEIGHT = 30;
 const TIMELINE_HEIGHT = 40;
 const MARKER_HIT_TOLERANCE = 10;
@@ -224,9 +224,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     curve: Curve,
     cue: Cue,
     stripY: number,
-    viewport: any
+    viewport: any,
+    stripHeight: number
   ) => {
-    const height = STRIP_HEIGHT;
+    const height = stripHeight;
     
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
@@ -278,9 +279,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     cue: Cue,
     stripY: number,
     stripType: 'pitch' | 'intensity',
-    viewport: any
+    viewport: any,
+    stripHeight: number
   ) => {
-    const height = STRIP_HEIGHT;
+    const height = stripHeight;
     
     const startSample = frameToSample(cue.startFrame);
     const endSample = frameToSample(cue.endFrame);
@@ -319,9 +321,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     cue: Cue,
     layerIndex: number,
     stripY: number,
-    viewport: any
+    viewport: any,
+    stripHeight: number
   ) => {
-    const height = STRIP_HEIGHT * 3;
+    const height = stripHeight * 3;
     
     const markers = [
       { frame: cue.startFrame, color: '#c8c5c0', label: 'Start', type: 'start' as const },
@@ -373,6 +376,11 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const viewport = createViewport(width, video.currentTime);
 
     ctx.fillStyle = '#0a0a0a';
+    
+    // Calculate dynamic strip height
+    const canvasHeightPx = height / devicePixelRatio;
+    const available = canvasHeightPx - TIMELINE_HEIGHT - 2 * SUMMARY_ROW_HEIGHT;
+    const STRIP_HEIGHT = Math.max(70, Math.min(170, Math.floor(available / 3)));
     ctx.fillRect(0, 0, width, height);
 
     const selectedLayerIndex = currentState.ui.selectedLayer;
@@ -399,7 +407,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.waveform;
-        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport);
+        drawWaveformStrip(ctx, waveformCurve, cue, yOffset, viewport, STRIP_HEIGHT);
         
         // Pitch strip
         yOffset += STRIP_HEIGHT;
@@ -411,7 +419,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.pitch;
-        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport);
+        drawCurveStrip(ctx, pitchCurve, cue, yOffset, 'pitch', viewport, STRIP_HEIGHT);
         
         // Intensity strip
         yOffset += STRIP_HEIGHT;
@@ -423,10 +431,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
           ? dragTarget.dragCurve
           : cue.intensity;
-        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport);
+        drawCurveStrip(ctx, intensityCurve, cue, yOffset, 'intensity', viewport, STRIP_HEIGHT);
         
         // Draw markers over all three strips
-        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport);
+        drawMarkers(ctx, cue, layerIndex, yOffset - STRIP_HEIGHT * 2, viewport, STRIP_HEIGHT);
         
         yOffset += STRIP_HEIGHT;
       } else {
@@ -473,7 +481,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
   }, [draw]);
 
   // Helper: Get strip at Y position
-  const getStripAtY = useCallback((y: number): {
+  const getStripAtY = useCallback((y: number, stripHeight: number): {
     layerIndex: number;
     stripType: 'waveform' | 'pitch' | 'intensity';
     stripY: number;
@@ -485,20 +493,20 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       const isSelected = i === selectedLayer;
       
       if (isSelected && layer.cue) {
-        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+        if (y >= yOffset && y < yOffset + stripHeight) {
           return { layerIndex: i, stripType: 'waveform', stripY: yOffset };
         }
-        yOffset += STRIP_HEIGHT;
+        yOffset += stripHeight;
         
-        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+        if (y >= yOffset && y < yOffset + stripHeight) {
           return { layerIndex: i, stripType: 'pitch', stripY: yOffset };
         }
-        yOffset += STRIP_HEIGHT;
+        yOffset += stripHeight;
         
-        if (y >= yOffset && y < yOffset + STRIP_HEIGHT) {
+        if (y >= yOffset && y < yOffset + stripHeight) {
           return { layerIndex: i, stripType: 'intensity', stripY: yOffset };
         }
-        yOffset += STRIP_HEIGHT;
+        yOffset += stripHeight;
       } else {
         yOffset += SUMMARY_ROW_HEIGHT;
       }
@@ -508,7 +516,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
   }, [activeScene, selectedLayer]);
 
   // Helper: Get marker at position
-  const getMarkerAtPosition = useCallback((x: number, y: number, cue: Cue, stripY: number): 'start' | 'hit' | 'end' | null => {
+  const getMarkerAtPosition = useCallback((x: number, y: number, cue: Cue, stripY: number, stripHeight: number): 'start' | 'hit' | 'end' | null => {
     if (!videoRef.current) return null;
     
     const canvas = canvasRef.current;
@@ -516,7 +524,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     
     const viewport = createViewport(canvas.width, videoRef.current.currentTime);
     
-    if (y < stripY || y > stripY + STRIP_HEIGHT * 3) return null;
+    if (y < stripY || y > stripY + stripHeight * 3) return null;
     
     const markers = [
       { frame: cue.startFrame, type: 'start' as const },
@@ -545,6 +553,11 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const rect = canvas.getBoundingClientRect();
     const { x, y } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
 
+    // Calculate dynamic strip height
+    const canvasHeightPx = canvas.height / devicePixelRatio;
+    const available = canvasHeightPx - TIMELINE_HEIGHT - 2 * SUMMARY_ROW_HEIGHT;
+    const STRIP_HEIGHT = Math.max(70, Math.min(170, Math.floor(available / 3)));
+
     // Check timeline click
     if (y < TIMELINE_HEIGHT) {
       const viewport = createViewport(canvas.width, video.currentTime);
@@ -569,9 +582,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     if (!layer || !layer.cue) return;
 
     // Check for marker hit
-    const strip = getStripAtY(y);
+    const strip = getStripAtY(y, STRIP_HEIGHT);
     if (strip && strip.layerIndex === selectedLayer) {
-      const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2));
+      const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2), STRIP_HEIGHT);
       
       if (markerType) {
         setIsDragging(true);
@@ -640,13 +653,18 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const rect = canvas.getBoundingClientRect();
     const { x, y } = pointerToCanvas(e.clientX, e.clientY, rect, canvas);
 
+    // Calculate dynamic strip height
+    const canvasHeightPx = canvas.height / devicePixelRatio;
+    const available = canvasHeightPx - TIMELINE_HEIGHT - 2 * SUMMARY_ROW_HEIGHT;
+    const STRIP_HEIGHT = Math.max(70, Math.min(170, Math.floor(available / 3)));
+
     if (!isDragging || !dragTarget) {
       // Hover detection
       const layer = activeScene.layers[selectedLayer];
       if (layer && layer.cue) {
-        const strip = getStripAtY(y);
+        const strip = getStripAtY(y, STRIP_HEIGHT);
         if (strip && strip.layerIndex === selectedLayer) {
-          const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2));
+          const markerType = getMarkerAtPosition(x, y, layer.cue, strip.stripY - (strip.stripType === 'waveform' ? 0 : strip.stripType === 'pitch' ? STRIP_HEIGHT : STRIP_HEIGHT * 2), STRIP_HEIGHT);
           if (markerType) {
             setHoveredMarker({ layerIndex: selectedLayer, markerType });
           } else {
@@ -675,7 +693,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       // Marker drag - no action here, handled in pointerUp
     } else if (dragTarget.dragCurve) {
       // Drawing on strip
-      const strip = getStripAtY(y);
+      const strip = getStripAtY(y, STRIP_HEIGHT);
       if (!strip || strip.stripType !== dragTarget.stripType) return;
 
       const viewport = createViewport(canvas.width, video.currentTime);
