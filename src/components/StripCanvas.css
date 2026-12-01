@@ -1,0 +1,18 @@
+.strip-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  background: #1a1a1a;
+}
+
+.strip-canvas-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #1a1a1a;
+  color: #888;
+  font-size: 14px;
+}

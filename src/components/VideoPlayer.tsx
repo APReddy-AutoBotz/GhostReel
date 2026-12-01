@@ -4,9 +4,10 @@ import { timeToFrame, frameSeekTime, frameToTime } from '../engine/timeline';
 import type { Scene } from '../types';
 import './VideoPlayer.css';
 
-export default function VideoPlayer() {
+export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?: React.MutableRefObject<HTMLVideoElement | null> }) {
   const { state, dispatch } = useAppContext();
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const internalVideoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = externalVideoRef || internalVideoRef;
   const rafRef = useRef<number | null>(null);
   const [videoError, setVideoError] = useState<string>('');
   const [pendingVideoFile, setPendingVideoFile] = useState<{ file: File; fileName: string } | null>(null);
@@ -21,7 +22,7 @@ export default function VideoPlayer() {
     const video = videoRef.current;
     
     if (activeScene.videoSource.type === 'bundled') {
-      video.src = `/videos/${activeScene.videoSource.name}`;
+      video.src = import.meta.env.BASE_URL + 'videos/' + activeScene.videoSource.name;
     } else {
       // User video will be handled by file input
       // If we're here, the video source changed but no file was loaded
@@ -191,12 +192,13 @@ export default function VideoPlayer() {
     const video = videoRef.current;
     if (!video) return;
 
-    // For now, we'll handle bundled videos when they exist
-    // Create a placeholder scene with the bundled video reference
+    // Set correct durations for bundled videos
+    const durationFrames = shotName === 'shot1.mp4' ? 192 : 288; // shot1: 8s, shot2: 12s
+    
     const newScene: Scene = {
       videoSource: { type: 'bundled', name: shotName },
       frameRate: 24,
-      durationFrames: 240, // Placeholder: 10 seconds
+      durationFrames,
       layers: [
         { cue: null, level: 0.8, muted: false, snapshot: null },
         { cue: null, level: 0.8, muted: false, snapshot: null },

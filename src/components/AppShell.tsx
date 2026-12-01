@@ -1,10 +1,16 @@
 import { useAppContext } from '../context/AppContext';
+import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
+import { renderSceneWithCache } from '../playback/renderCoordinator';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
+import StripCanvas from './StripCanvas';
 import './AppShell.css';
+import { useRef, useEffect, useCallback } from 'react';
 
 export default function AppShell() {
   const { state, dispatch } = useAppContext();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const currentBufferRef = useRef<Float32Array | null>(null);
 
   if (state.ui.showTestPage) {
     return (
@@ -23,6 +29,133 @@ export default function AppShell() {
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const canUndo = state.undoStack.length > 0;
   const canRedo = state.redoStack.length > 0;
+
+  // Re-render audio whenever scene or layer data changes
+  useEffect(() => {
+    if (!activeScene) {
+      currentBufferRef.current = null;
+      return;
+    }
+
+    try {
+      const renderResult = renderSceneWithCache(activeScene);
+      currentBufferRef.current = renderResult.samples;
+      
+      // If playing, swap to new buffer
+      if (state.playback.isPlaying && videoRef.current) {
+        stopPlayback();
+        startPlayback(
+          renderResult.samples,
+          videoRef.current.currentTime,
+          state.playback.volume,
+          48000,
+          videoRef.current
+        );
+        dispatch({ type: 'SET_PLAYING', payload: true });
+      }
+    } catch (error) {
+      console.error('Failed to render scene:', error);
+      currentBufferRef.current = null;
+    }
+  }, [activeScene, state.playback.isPlaying, state.playback.volume, dispatch]);
+
+  // Handle play/stop toggle
+  const handlePlayStop = useCallback(() => {
+    if (!activeScene || !currentBufferRef.current) return;
+
+    if (state.playback.isPlaying) {
+      // Stop playback
+      stopPlayback();
+      if (videoRef.current) {
+        videoRef.current.pause();
+      }
+      dispatch({ type: 'SET_PLAYING', payload: false });
+    } else {
+      // Start playback
+      if (!videoRef.current) return;
+      
+      try {
+        startPlayback(
+          currentBufferRef.current,
+          videoRef.current.currentTime,
+          state.playback.volume,
+          48000,
+          videoRef.current
+        );
+        videoRef.current.play();
+        dispatch({ type: 'SET_PLAYING', payload: true });
+      } catch (error) {
+        console.error('Failed to start playback:', error);
+      }
+    }
+  }, [activeScene, state.playback.isPlaying, state.playback.volume, dispatch]);
+
+  // Handle volume changes
+  const handleVolumeChange = useCallback((newVolume: number) => {
+    dispatch({ type: 'SET_VOLUME', payload: newVolume });
+    setVolume(newVolume);
+  }, [dispatch]);
+
+  // Handle identity application
+  const handleApplyIdentity = useCallback((identityId: string) => {
+    if (!activeScene) return;
+
+    const identity = state.project.identityShelf.find(id => id.id === identityId);
+    if (!identity) return;
+
+    const layerIndex = state.ui.selectedLayer;
+    
+    // Calculate cue timing
+    const playheadFrame = state.playback.currentFrame;
+    const leadInDuration = 12; // frames (0.5 seconds)
+    const tailDuration = 12; // frames (0.5 seconds)
+    
+    let startFrame = playheadFrame - leadInDuration;
+    let hitFrame = playheadFrame;
+    let endFrame = playheadFrame + tailDuration;
+    
+    // Adjust if out of bounds (shift to fit, keeping valid)
+    if (startFrame < 0) {
+      startFrame = 0;
+      hitFrame = leadInDuration;
+      endFrame = leadInDuration + tailDuration;
+    }
+    
+    if (endFrame > activeScene.durationFrames) {
+      endFrame = activeScene.durationFrames;
+      hitFrame = endFrame - tailDuration;
+      startFrame = hitFrame - leadInDuration;
+    }
+    
+    // Ensure validity (edge case: scene too short)
+    if (startFrame < 0 || startFrame >= hitFrame || hitFrame >= endFrame) {
+      console.warn('Cannot fit cue in scene at current playhead position');
+      return;
+    }
+    
+    // Create new cue from identity
+    const newCue: import('../types').Cue = {
+      identityId: identity.id,
+      startFrame,
+      hitFrame,
+      endFrame,
+      waveform: { ...identity.waveform },
+      pitch: { ...identity.defaultPitch },
+      intensity: { ...identity.defaultIntensity },
+      recipeSettings: { ...identity.recipeSettings },
+    };
+    
+    // Update layer with new cue
+    dispatch({
+      type: 'UPDATE_CUE',
+      sceneIndex: state.project.activeSceneIndex,
+      layerIndex,
+      cue: newCue,
+    });
+    
+    // Push undo snapshot
+    dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
+  }, [activeScene, state.project, state.ui.selectedLayer, state.playback.currentFrame, dispatch]);
 
   return (
     <div className="app-shell">
@@ -56,8 +189,8 @@ export default function AppShell() {
           <div className="transport-controls">
             <button
               className="transport-button"
-              onClick={() => dispatch({ type: 'SET_PLAYING', payload: !state.playback.isPlaying })}
-              disabled={!activeScene}
+              onClick={handlePlayStop}
+              disabled={!activeScene || !currentBufferRef.current}
             >
               {state.playback.isPlaying ? 'Stop' : 'Play'}
             </button>
@@ -73,7 +206,7 @@ export default function AppShell() {
               max="1"
               step="0.01"
               value={state.playback.volume}
-              onChange={(e) => dispatch({ type: 'SET_VOLUME', payload: parseFloat(e.target.value) })}
+              onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
             />
             <span className="volume-value">{Math.round(state.playback.volume * 100)}%</span>
           </div>
@@ -110,7 +243,7 @@ export default function AppShell() {
       <div className="main-content">
         {/* Video Display Area */}
         <div className="video-area">
-          <VideoPlayer />
+          <VideoPlayer videoRef={videoRef} />
         </div>
 
         {/* Timeline and Strips Area */}
@@ -119,18 +252,7 @@ export default function AppShell() {
             <div className="playhead-line" />
           </div>
           
-          <div className="strips-placeholder">
-            {activeScene ? (
-              <div className="strips-info">
-                <p>Strip canvas area</p>
-                <p>Layers: {activeScene.layers.length} / 3</p>
-                <p>Selected layer: {state.ui.selectedLayer}</p>
-                {state.ui.selectedStrip && <p>Selected strip: {state.ui.selectedStrip}</p>}
-              </div>
-            ) : (
-              <p>Load a video to see strips</p>
-            )}
-          </div>
+          <StripCanvas videoTime={videoRef.current?.currentTime || 0} />
         </div>
 
         {/* Layer Controls */}
@@ -182,6 +304,7 @@ export default function AppShell() {
               {layer.cue && (
                 <div className="layer-cue-info">
                   <p>Cue: Frame {layer.cue.startFrame} → {layer.cue.hitFrame} → {layer.cue.endFrame}</p>
+                  <p className="hit-position">Hit: Frame {layer.cue.hitFrame} (Sample {layer.cue.hitFrame * 2000})</p>
                 </div>
               )}
               {layer.snapshot && (
@@ -207,7 +330,12 @@ export default function AppShell() {
               <p className="empty-message">No identities saved yet</p>
             ) : (
               state.project.identityShelf.map((identity) => (
-                <div key={identity.id} className="identity-item">
+                <div
+                  key={identity.id}
+                  className="identity-item"
+                  onClick={() => handleApplyIdentity(identity.id)}
+                  style={{ cursor: 'pointer' }}
+                >
                   <span className="identity-name">{identity.name}</span>
                   <span className="identity-range">
                     {identity.recipeSettings.frequencyRange[0]}-
