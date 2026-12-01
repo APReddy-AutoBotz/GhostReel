@@ -94,7 +94,7 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const width = viewport.canvasWidth;
     
     // Background
-    ctx.fillStyle = '#0a0a0a';
+    ctx.fillStyle = '#cfc8ba';
     ctx.fillRect(0, 0, width, height);
 
     // Draw second ticks
@@ -155,8 +155,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     const BAND_HEIGHT = 12;
     
     // Film base color (warm dark)
-    const baseColor = isInCue && cue ? '#1a1715' : '#151312';
-    const bandColor = '#0d0c0b';
+    const baseColor = isInCue && cue ? '#2e2822' : '#26211c';
+    const bandColor = '#14110e';
     
     ctx.fillStyle = baseColor;
     ctx.fillRect(0, stripY, width, height);
@@ -198,9 +198,9 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     }
     
     // Faint frame lines every 24 frames (1 second) with second numbers
-    ctx.strokeStyle = '#252320';
+    ctx.strokeStyle = '#4a4239';
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#3a3734';
+    ctx.fillStyle = '#9a9184';
     ctx.font = '9px "Courier New", monospace';
     ctx.textAlign = 'left';
     
@@ -391,14 +391,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         // No explicit background - will be drawn by film strip function per strip
         
         // Waveform strip
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.strokeStyle = '#2a2a2a';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#f4f1ed';
-        ctx.font = '12px sans-serif';
-        ctx.fillText('Wave shape', 5, yOffset + 15);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        ctx.fillStyle = '#ede8dd';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('Wave shape', 5, yOffset + 9);
         
         const waveformCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'waveform' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -407,11 +403,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         // Pitch strip
         yOffset += STRIP_HEIGHT;
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#f4f1ed';
-        ctx.fillText('Pitch', 5, yOffset + 15);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        ctx.fillStyle = '#ede8dd';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('Pitch', 5, yOffset + 9);
         
         const pitchCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'pitch' && dragTarget.dragCurve
           ? dragTarget.dragCurve
@@ -420,11 +415,10 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         
         // Intensity strip
         yOffset += STRIP_HEIGHT;
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.strokeRect(0, yOffset, width, STRIP_HEIGHT);
-        ctx.fillStyle = '#f4f1ed';
-        ctx.fillText('Loudness', 5, yOffset + 15);
+        drawFilmStripBackground(ctx, yOffset, STRIP_HEIGHT, cue, viewport, true);
+        ctx.fillStyle = '#ede8dd';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('Loudness', 5, yOffset + 9);
         
         const intensityCurve = isDragging && dragTarget?.layerIndex === layerIndex && dragTarget?.stripType === 'intensity' && dragTarget.dragCurve
           ? dragTarget.dragCurve
