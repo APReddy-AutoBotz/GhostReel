@@ -385,7 +385,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
       const isSelected = layerIndex === selectedLayerIndex;
 
       if (isSelected && layer.cue) {
-        const cue = layer.cue;
+        // Use snapshot if comparison is active and snapshot exists
+        const cue = currentState.ui.comparisonActive && layer.snapshot ? layer.snapshot : layer.cue;
         
         // No explicit background - will be drawn by film strip function per strip
         

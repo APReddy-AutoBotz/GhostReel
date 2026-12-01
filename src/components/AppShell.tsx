@@ -27,6 +27,32 @@ export default function AppShell() {
     playingRef.current = state.playback.isPlaying;
   }, [state.playback.isPlaying]);
 
+
+  // Helper: Get scene with snapshot swapped if comparison active
+  const getRenderScene = useCallback(() => {
+    if (!activeScene) return null;
+    
+    // If comparison is not active, return scene as-is
+    if (!state.ui.comparisonActive) return activeScene;
+    
+    // If comparison is active, swap the selected layer's cue with snapshot if it exists
+    const selectedLayer = activeScene.layers[state.ui.selectedLayer];
+    if (!selectedLayer || !selectedLayer.snapshot) return activeScene;
+    
+    // Create a modified scene with snapshot
+    const modifiedScene = {
+      ...activeScene,
+      layers: activeScene.layers.map((layer, index) => {
+        if (index === state.ui.selectedLayer && layer.snapshot) {
+          return { ...layer, cue: layer.snapshot };
+        }
+        return layer;
+      }),
+    };
+    
+    return modifiedScene;
+  }, [activeScene, state.ui.comparisonActive, state.ui.selectedLayer]);
+
   // Effect 1: Re-render audio whenever scene or layer data changes
   useEffect(() => {
     if (!activeScene) {
@@ -35,7 +61,9 @@ export default function AppShell() {
     }
 
     try {
-      const renderResult = renderSceneWithCache(activeScene);
+      const sceneToRender = getRenderScene();
+      if (!sceneToRender) return;
+      const renderResult = renderSceneWithCache(sceneToRender);
       currentBufferRef.current = renderResult.samples;
       
       // If playing, swap to new buffer
@@ -80,7 +108,9 @@ export default function AppShell() {
       let buffer = currentBufferRef.current;
       if (!buffer) {
         try {
-          const renderResult = renderSceneWithCache(activeScene);
+          const sceneToRender = getRenderScene();
+      if (!sceneToRender) return;
+      const renderResult = renderSceneWithCache(sceneToRender);
           buffer = renderResult.samples;
           currentBufferRef.current = buffer;
         } catch (error) {

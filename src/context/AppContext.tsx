@@ -51,6 +51,7 @@ type AppAction =
   | { type: 'SET_SELECTED_LAYER'; payload: number }
   | { type: 'SET_SELECTED_STRIP'; payload: 'waveform' | 'pitch' | 'intensity' | null }
   | { type: 'SET_COMPARISON_ACTIVE'; payload: boolean }
+  | { type: 'SAVE_LAYER_SNAPSHOT'; sceneIndex: number; layerIndex: number }
   | { type: 'DISMISS_TOUR' }
   | { type: 'DISMISS_CREDIT_NOTE' }
   | { type: 'TOGGLE_TEST_PAGE' }
@@ -298,6 +299,28 @@ function appReducer(state: AppState, action: AppAction): AppState {
           selectedStrip: action.payload,
         },
       };
+
+
+    case 'SAVE_LAYER_SNAPSHOT': {
+      const scenes = [...state.project.scenes];
+      const scene = { ...scenes[action.sceneIndex] };
+      const layers = [...scene.layers];
+      const layer = layers[action.layerIndex];
+      
+      if (layer.cue) {
+        layers[action.layerIndex] = { ...layer, snapshot: JSON.parse(JSON.stringify(layer.cue)) };
+        scene.layers = layers;
+        scenes[action.sceneIndex] = scene;
+        return {
+          ...state,
+          project: {
+            ...state.project,
+            scenes,
+          },
+        };
+      }
+      return state;
+    }
 
     case 'SET_COMPARISON_ACTIVE':
       return {
