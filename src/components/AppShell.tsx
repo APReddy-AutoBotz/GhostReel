@@ -1,6 +1,8 @@
 ﻿import { useAppContext } from '../context/AppContext';
 import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
+import { renderScene } from '../engine/synthesis';
+import { encodeWAV } from '../engine/wav';
 import TestPage from '../TestPage';
 import VideoPlayer from './VideoPlayer';
 import StripCanvas from './StripCanvas';
@@ -18,6 +20,7 @@ export default function AppShell() {
   const canRedo = state.redoStack.length > 0;
   
   const [newIdentityName, setNewIdentityName] = useState('');
+  const [exportMessage, setExportMessage] = useState<string>('');
 
   // Sync playingRef with state
   useEffect(() => {
@@ -307,6 +310,51 @@ export default function AppShell() {
     dispatch({ type: 'PUSH_UNDO_SNAPSHOT' });
   }, [state.project.identityShelf, dispatch]);
 
+  // Handle export audio
+  const handleExportAudio = useCallback(() => {
+    if (!activeScene) {
+      setExportMessage('No scene loaded');
+      return;
+    }
+    
+    try {
+      setExportMessage('Rendering audio...');
+      
+      // Render the scene
+      const renderResult = renderScene(activeScene, 48000);
+      
+      // Check for peak reduction
+      let message = 'Export successful';
+      if (renderResult.reductionDb !== 0) {
+        message += ` (Mix lowered by ${Math.abs(renderResult.reductionDb).toFixed(2)} dB)`;
+      }
+      
+      // Encode to WAV
+      const wavBlob = encodeWAV(renderResult.samples, 48000);
+      
+      // Download the file
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ghostreel-shot1.wav';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      setExportMessage(message);
+      
+      // Clear message after 5 seconds
+      setTimeout(() => setExportMessage(''), 5000);
+    } catch (error) {
+      console.error('Export failed:', error);
+      setExportMessage(`Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      
+      // Clear error message after 10 seconds
+      setTimeout(() => setExportMessage(''), 10000);
+    }
+  }, [activeScene]);
+
   if (state.ui.showTestPage) {
     return (
       <div>
@@ -393,6 +441,16 @@ export default function AppShell() {
             </button>
           </div>
 
+          {/* Export Audio */}
+          <button
+            className="export-button"
+            onClick={handleExportAudio}
+            disabled={!activeScene}
+            title="Export audio as WAV file"
+          >
+            Export Audio
+          </button>
+
           {/* Test Page Toggle */}
           <button
             className="test-page-button"
@@ -402,6 +460,13 @@ export default function AppShell() {
           </button>
         </div>
       </div>
+
+      {/* Export Message */}
+      {exportMessage && (
+        <div className="export-message">
+          {exportMessage}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <div className="main-content">
