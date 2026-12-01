@@ -48,6 +48,9 @@ export interface Identity {
 export interface RecipeSettings {
   frequencyRange: [number, number]; // Hz, min/max for pitch curve
   gainRange: [number, number]; // linear multiplier for intensity curve
+  voices?: { ratio: number; level: number }[]; // max 4; default [{ratio:1, level:1}]
+  pulse?: { startHz: number; hitHz: number; depth: number };
+  vibrato?: { hz: number; cents: number };
 }
 
 export interface Curve {

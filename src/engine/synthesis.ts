@@ -240,6 +240,59 @@ function calculateGainInternal(
 }
 
 /**
+ * Calculates pulse modulation factor at a specific sample position.
+ * Pulse envelope peaks at exactly 1.0 on the hit sample.
+ * 
+ * Pre-hit: pulse frequency ramps from startHz to hitHz
+ * Post-hit: pulse frequency holds at hitHz
+ * 
+ * Returns: 1 - depth * (1 - cosineSquared) where cosineSquared = (0.5 + 0.5*cos(2π*cycles))²
+ */
+export function pulseFactorAtSample(cue: Cue, sample: number, sampleRate: number): number {
+  const pulse = cue.recipeSettings.pulse;
+  if (!pulse) return 1;
+  
+  // Clamp and validate parameters
+  let startHz = isValidNumber(pulse.startHz) ? clamp(pulse.startHz, 0, 40) : 0;
+  let hitHz = isValidNumber(pulse.hitHz) ? clamp(pulse.hitHz, 0, 40) : 0;
+  let depth = isValidNumber(pulse.depth) ? clamp(pulse.depth, 0, 1) : 0;
+  
+  if (depth === 0) return 1;
+  
+  const startSample = frameToSample(cue.startFrame);
+  const hitSample = frameToSample(cue.hitFrame);
+  const endSample = frameToSample(cue.endFrame);
+  
+  // Outside cue boundaries
+  if (sample < startSample || sample >= endSample) {
+    return 1;
+  }
+  
+  let cycles = 0;
+  
+  if (sample <= hitSample) {
+    // Pre-hit: ramping pulse frequency
+    const L = hitSample - startSample;
+    if (L === 0) return 1;
+    
+    const u = (sample - startSample) / L;
+    // cycles = (L/sr) * (startHz*u + (hitHz-startHz)*u²/2) - (L/sr)*(startHz+hitHz)/2
+    cycles = (L / sampleRate) * (startHz * u + (hitHz - startHz) * u * u / 2) - 
+             (L / sampleRate) * (startHz + hitHz) / 2;
+  } else {
+    // Post-hit: constant pulse frequency
+    cycles = (sample - hitSample) / sampleRate * hitHz;
+  }
+  
+  // Modulation factor: 1 - depth * (1 - c²) where c = 0.5 + 0.5*cos(2π*cycles)
+  const c = 0.5 + 0.5 * Math.cos(2 * Math.PI * cycles);
+  const cosineSquared = c * c;
+  const factor = 1 - depth * (1 - cosineSquared);
+  
+  return factor;
+}
+
+/**
  * Calculates the gain (amplitude) for a cue at a specific sample position.
  * This is a thin wrapper around calculateGainInternal for public API.
  * Layer level is NOT applied here.
@@ -256,7 +309,7 @@ export function cueGainAtSample(cue: Cue, sample: number, sampleRate: number): n
   const x = sampleToCurveX(sample, cue);
   const intensityY = clamp(evaluateCurve(cue.intensity, x), 0, 1);
   
-  return calculateGainInternal(
+  const baseGain = calculateGainInternal(
     sample,
     startSample,
     endSample,
@@ -266,6 +319,11 @@ export function cueGainAtSample(cue: Cue, sample: number, sampleRate: number): n
     maxGain,
     intensityY
   );
+  
+  // Apply pulse modulation
+  const pulseFactor = pulseFactorAtSample(cue, sample, sampleRate);
+  
+  return baseGain * pulseFactor;
 }
 
 /**
@@ -276,9 +334,29 @@ export function cueGainAtSample(cue: Cue, sample: number, sampleRate: number): n
 export function renderCue(cue: Cue, sampleRate: number, output: Float32Array): void {
   const wavetables = buildWavetables(cue.waveform);
   
-  let phase = 0.0;
-  let currentTableIndex = -1;
-  let currentTable: Float32Array | null = null;
+  // Get voices (default to single voice)
+  const voices = cue.recipeSettings.voices || [{ ratio: 1, level: 1 }];
+  
+  // Clamp and validate voice parameters
+  const validVoices = voices.slice(0, 4).map(v => ({
+    ratio: isValidNumber(v.ratio) ? clamp(v.ratio, 0.25, 8) : 1,
+    level: isValidNumber(v.level) ? clamp(v.level, 0, 1) : 1
+  }));
+  
+  // Calculate normalization factor (sum of levels)
+  const sumLevels = validVoices.reduce((sum, v) => sum + v.level, 0);
+  const normFactor = sumLevels > 0 ? 1 / sumLevels : 1;
+  
+  // Get vibrato parameters
+  const vibrato = cue.recipeSettings.vibrato;
+  const vibratoHz = vibrato && isValidNumber(vibrato.hz) ? clamp(vibrato.hz, 0, 20) : 0;
+  const vibratoCents = vibrato && isValidNumber(vibrato.cents) ? clamp(vibrato.cents, 0, 200) : 0;
+  const hasVibrato = vibratoHz > 0 && vibratoCents > 0;
+  
+  // Initialize phase accumulators for each voice
+  const phases = validVoices.map(() => 0.0);
+  const currentTableIndices = validVoices.map(() => -1);
+  const currentTables: (Float32Array | null)[] = validVoices.map(() => null);
   
   const startSample = frameToSample(cue.startFrame);
   const endSample = frameToSample(cue.endFrame);
@@ -299,20 +377,28 @@ export function renderCue(cue: Cue, sampleRate: number, output: Float32Array): v
   for (let sample = startSample; sample < endSample; sample++) {
     const x = sampleToCurveX(sample, cue);
     
-    // Evaluate pitch curve and map to frequency
+    // Evaluate pitch curve and map to base frequency
     const pitchY = clamp(pitchWalker.evaluate(x), 0, 1);
-    let freq = minFreq + pitchY * freqRange;
+    let baseFreq = minFreq + pitchY * freqRange;
     
     // Handle invalid frequency
-    if (!isValidNumber(freq)) {
-      freq = 440;
+    if (!isValidNumber(baseFreq)) {
+      baseFreq = 440;
     } else {
-      freq = clamp(freq, 20, 2000);
+      baseFreq = clamp(baseFreq, 20, 2000);
+    }
+    
+    // Apply vibrato modulation
+    if (hasVibrato) {
+      const t = (sample - startSample) / sampleRate;
+      const vibratoFactor = Math.exp((vibratoCents / 1200) * Math.LN2 * Math.sin(2 * Math.PI * vibratoHz * t));
+      baseFreq *= vibratoFactor;
+      baseFreq = clamp(baseFreq, 20, 2000);
     }
     
     // Evaluate intensity curve and calculate gain
     const intensityY = clamp(intensityWalker.evaluate(x), 0, 1);
-    const gain = calculateGainInternal(
+    const baseGain = calculateGainInternal(
       sample,
       startSample,
       endSample,
@@ -323,25 +409,40 @@ export function renderCue(cue: Cue, sampleRate: number, output: Float32Array): v
       intensityY
     );
     
-    // Select band-limited table (only when crossing octave boundary)
-    const tableIndex = selectWavetable(freq, wavetables);
-    if (tableIndex !== currentTableIndex) {
-      currentTableIndex = tableIndex;
-      currentTable = wavetables.tables[tableIndex];
+    // Apply pulse modulation
+    const pulseFactor = pulseFactorAtSample(cue, sample, sampleRate);
+    const gain = baseGain * pulseFactor;
+    
+    // Render all voices and sum
+    let voiceSum = 0;
+    
+    for (let v = 0; v < validVoices.length; v++) {
+      const voice = validVoices[v];
+      const voiceFreq = clamp(baseFreq * voice.ratio, 20, 5000);
+      
+      // Select band-limited table (only when crossing octave boundary)
+      const tableIndex = selectWavetable(voiceFreq, wavetables);
+      if (tableIndex !== currentTableIndices[v]) {
+        currentTableIndices[v] = tableIndex;
+        currentTables[v] = wavetables.tables[tableIndex];
+      }
+      
+      // Read wavetable with linear interpolation
+      const index = phases[v] % 2048;
+      const i0 = Math.floor(index);
+      const i1 = (i0 + 1) % 2048;
+      const frac = index - i0;
+      const waveSample = currentTables[v]![i0] * (1 - frac) + currentTables[v]![i1] * frac;
+      
+      // Add weighted voice contribution
+      voiceSum += waveSample * voice.level;
+      
+      // Advance phase for this voice
+      phases[v] += (voiceFreq * 2048) / sampleRate;
     }
     
-    // Read wavetable with linear interpolation
-    const index = phase % 2048;
-    const i0 = Math.floor(index);
-    const i1 = (i0 + 1) % 2048;
-    const frac = index - i0;
-    const waveSample = currentTable![i0] * (1 - frac) + currentTable![i1] * frac;
-    
-    // Mix into output
-    output[sample] += waveSample * gain;
-    
-    // Advance phase
-    phase += (freq * 2048) / sampleRate;
+    // Mix normalized voice sum into output
+    output[sample] += (voiceSum * normFactor) * gain;
   }
 }
 

@@ -181,6 +181,63 @@ interface Point {
 }
 ```
 
+### Recipe Character
+
+Recipe character parameters differentiate sounds by adding harmonic complexity (voices), rhythmic pulsing, and pitch modulation. All parameters are optional on `RecipeSettings`.
+
+**Extended RecipeSettings Type:**
+
+```typescript
+interface RecipeSettings {
+  frequencyRange: [number, number]; // Hz, min/max for pitch curve
+  gainRange: [number, number]; // linear multiplier for intensity curve
+  voices?: { ratio: number; level: number }[]; // max 4; default [{ratio:1, level:1}]
+  pulse?: { startHz: number; hitHz: number; depth: number };
+  vibrato?: { hz: number; cents: number };
+}
+```
+
+**Parameter Constraints:**
+
+- `voices`: At most 4 voices. Each voice:
+  - `ratio`: Frequency multiplier, clamped to [0.25, 8]
+  - `level`: Linear amplitude, clamped to [0, 1]
+  - Default if omitted: `[{ratio: 1, level: 1}]`
+- `pulse`: Rhythmic gain modulation peaking at hit
+  - `startHz`, `hitHz`: Pulse rates, clamped to [0, 40] Hz
+  - `depth`: Modulation depth, clamped to [0, 1]
+- `vibrato`: Pitch modulation
+  - `hz`: Vibrato rate, clamped to [0, 20] Hz
+  - `cents`: Vibrato depth, clamped to [0, 200] cents
+- Non-finite values → substitute neutral defaults
+
+**Rendering Implementation:**
+
+**Vibrato:** Modulates pitch curve frequency before wavetable selection:
+
+```typescript
+// t = seconds since cue start = (sample - startSample) / sampleRate
+const vibratoFactor = Math.exp((cents / 1200) * Math.LN2 * Math.sin(2 * Math.PI * hz * t));
+const modulatedFreq = baseFreq * vibratoFactor;
+```
+
+**Voices:** Each voice renders with its own phase accumulator at a frequency ratio:
+
+```typescript
+const voiceFreq = clamp(baseFreq * ratio, 20, 5000);
+// Render each voice, accumulate samples
+const output = sum(level * voiceSample) / sum(levels);
+```
+
+**Pulse:** Gain modulation peaking exactly at hit sample. Pulse phase accumulation:
+
+- **Pre-hit:** `u = (sample - startSample) / (hitSample - startSample)`, cycles = `(L/sr) * (startHz * u + (hitHz - startHz) * u² / 2) - (L/sr) * (startHz + hitHz) / 2` where `L = hitSample - startSample`
+- **Post-hit:** cycles = `(sample - hitSample) / sampleRate * hitHz`
+- **Modulation factor:** `pulseFactor = 1 - depth * (1 - cosineSquared)` where `cosineSquared = (0.5 + 0.5 * cos(2π * cycles))²`
+- Multiplies gain in `cueGainAtSample`
+
+**Default Behavior:** If `voices`, `pulse`, or `vibrato` are undefined, rendering proceeds exactly as before (single voice, no modulation).
+
 ### Curve-to-Time Mapping
 
 Waveform curves represent a single cycle using phase (x = 0 to 1 = 0° to 360°) and have NO timing meaning. Only pitch and intensity curves map to scene time.
@@ -803,26 +860,30 @@ Minimum: Laptop with 8GB RAM, integrated graphics, current Chrome.
 
 ### Tension Pulse
 
-A rhythmic low-frequency pulse for building dread.
+A rhythmic low-frequency pulse for building dread. Features multiple harmonic voices and accelerating pulse.
 
-- **Waveform:** Triangle-ish shape (0 → 0.7 → 0 → -0.7 → 0)
-- **Pitch:** Low, subtle movement (60-220 Hz range, 0.2-0.3 normalized)
-- **Intensity:** Peak at hit (0 → 0.6 → 1.0 → 0.6 → 0)
+- **Waveform:** `(0,0) (0.08,1) (0.3,0.35) (0.5,0) (0.58,-1) (0.8,-0.35) (1,0)`
+- **Pitch:** `(0,0.15) (0.5,0.55) (1,0.3)` → 55-110 Hz range
+- **Intensity:** `(0,0.15) (0.35,0.45) (0.5,1) (0.7,0.45) (1,0)` → 0-0.52 gain
+- **Voices:** `[{ratio:1, level:1}, {ratio:2.01, level:0.5}, {ratio:0.5, level:0.6}]`
+- **Pulse:** 1.5→7 Hz, depth 0.92
 
 ### Energy Build and Release
 
-A rising pitch and intensity that releases at the hit.
+A rising pitch and intensity that releases at the hit. Multiple detuned voices create beating richness.
 
-- **Waveform:** Asymmetric sawtooth (0 → 0.8 → -0.8 → 0)
-- **Pitch:** Rise to peak at hit (110-880 Hz range, 0.2 → 0.8 → 0.1)
-- **Intensity:** Peak at hit, decay (0.1 → 1.0 → 0.3 → 0)
+- **Waveform:** `(0,-1) (0.92,1) (1,-1)` (bright sawtooth)
+- **Pitch:** `(0,0) (0.35,0.3) (0.5,1) (0.56,0.55) (1,0.1)` → 110-880 Hz range
+- **Intensity:** `(0,0.08) (0.4,0.55) (0.5,1) (0.6,0.5) (1,0)` → 0-0.36 gain
+- **Voices:** `[{ratio:1, level:1}, {ratio:1.009, level:0.8}, {ratio:0.991, level:0.8}, {ratio:2.004, level:0.35}]`
 
 ### Stylized Presence
 
-An eerie, sustained tone with subtle movement.
+An eerie, sustained tone with harmonic complexity and vibrato. Subtle pulse maintains tension.
 
-- **Waveform:** Complex shape with harmonics (0 → 0.5 → 0 → -0.3 → 0 → 0)
-- **Pitch:** Slow variation around mid-range (110-330 Hz, 0.4-0.5 normalized)
-- **Intensity:** Sustained with gentle shape (0 → 0.6 → 0.7 → 0.6 → 0)
-
-These recipes will be refined during implementation to ensure they produce recognizable, editable sounds that demonstrate the strip-drawing concept effectively.
+- **Waveform:** `(0,0) (0.12,0.55) (0.25,1) (0.4,0.5) (0.5,0) (0.62,-0.6) (0.75,-1) (0.9,-0.4) (1,0)`
+- **Pitch:** `(0,0.45) (0.3,0.5) (0.5,0.6) (0.75,0.48) (1,0.4)` → 140-330 Hz range
+- **Intensity:** `(0,0.35) (0.3,0.6) (0.5,1) (0.75,0.7) (1,0.25)` → 0-0.42 gain
+- **Voices:** `[{ratio:1, level:1}, {ratio:1.0595, level:0.7}, {ratio:1.4142, level:0.7}, {ratio:0.5, level:0.5}]`
+- **Vibrato:** 4.6 Hz, 28 cents
+- **Pulse:** 0.45→0.45 Hz, depth 0.35

@@ -84,6 +84,20 @@ The target user is an independent picture editor handling sound on horror or gen
 5. IF a drawn strip produces invalid parameter values, THEN THE GhostReel SHALL clamp or substitute safe values without producing unstable audio output
 6. IF a load or export fails, THEN THE GhostReel SHALL show a message and leave the project unchanged
 
+### REQ-B4: Recipe Character
+
+**User Story:** As an editor, I want starter recipes that sound distinctly different from each other, so that I can choose sounds appropriate for different dramatic situations.
+
+#### Acceptance Criteria
+
+1. THE GhostReel SHALL allow a recipe to define voices, pulse, and vibrato as optional character parameters
+2. WHEN an identity with these character parameters is applied to a cue, THE GhostReel SHALL copy them to the cue's recipe settings
+3. WHEN a cue has multiple voices, THE GhostReel SHALL render each voice at a frequency ratio to the pitch curve and mix them according to their levels
+4. WHEN a cue has pulse parameters, THE GhostReel SHALL modulate the gain with a pulse envelope that peaks at exactly 1 on the hit sample
+5. WHEN a cue has vibrato parameters, THE GhostReel SHALL modulate the frequency with a sine wave vibrato
+6. WHEN a recipe defines none of these parameters, THE GhostReel SHALL render sound exactly as before
+7. THE three starter recipes SHALL produce distinctly different sonic characters using these parameters
+
 ### REQ-C1: Place Cues with Frame Precision
 
 **User Story:** As an editor, I want to mark a cue's hit moment on a specific picture frame, so that the sound event lands where the director intended.
@@ -93,7 +107,7 @@ The target user is an independent picture editor handling sound on horror or gen
 1. THE GhostReel SHALL allow the user to place a cue start marker, a named hit marker, and an end marker on each layer's timeline
 2. WHEN a hit marker is placed, THE GhostReel SHALL record its position in frames relative to the scene start
 3. THE GhostReel SHALL display the hit position in both frames and samples (at 48 kHz, 2000 samples per frame at 24 fps)
-4. WHEN the cue plays or is exported, THE curve position at the hit anchor SHALL be rendered at sample (hit frame × 2000) in both playback and export
+4. WHEN the cue plays or is exported, THE curve position at the hit anchor SHALL be rendered at sample (hit frame Ãƒâ€” 2000) in both playback and export
 5. THE GhostReel SHALL use a consistent time origin at the scene start (frame 0, time 0.0s, sample 0)
 
 ### REQ-C2: Independent Layer Control
