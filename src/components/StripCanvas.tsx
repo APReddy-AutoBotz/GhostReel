@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { evaluateCurve } from '../engine/curves';
 import { frameToSample, timeToFrame, frameSeekTime } from '../engine/timeline';
 import { moveStart, moveEnd, moveHit } from '../engine/cue';
+import { applyStrokeSegment } from '../engine/stroke';
 import {
   createViewport,
   pointerToCanvas,
@@ -41,6 +42,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
     stripType: 'waveform' | 'pitch' | 'intensity' | 'marker' | 'timeline';
     markerType?: 'start' | 'hit' | 'end';
     dragCurve?: Curve;
+    lastStrokeIdx?: number;
+    lastStrokeY?: number;
   } | null>(null);
   const [hoveredMarker, setHoveredMarker] = useState<{
     layerIndex: number;
@@ -372,13 +375,14 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
 
     const viewport = createViewport(width, video.currentTime);
 
-    ctx.fillStyle = '#cfc8ba';
-    
+    // Fill entire canvas with dark base color
+    ctx.fillStyle = '#14110e';
+    ctx.fillRect(0, 0, width, height);
+
     // Calculate dynamic strip height
     const canvasHeightPx = height / devicePixelRatio;
     const available = canvasHeightPx - TIMELINE_HEIGHT - 2 * SUMMARY_ROW_HEIGHT;
     const STRIP_HEIGHT = Math.max(70, Math.min(170, Math.floor(available / 3)));
-    ctx.fillRect(0, 0, width, height);
 
     const selectedLayerIndex = currentState.ui.selectedLayer;
     const selectedLayerCue = scene.layers[selectedLayerIndex]?.cue || null;
@@ -681,6 +685,8 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
         layerIndex: selectedLayer,
         stripType: strip.stripType,
         dragCurve: { ...curve, points: newPoints },
+        lastStrokeIdx: idx,
+        lastStrokeY: curveY,
       });
       canvas.setPointerCapture(e.pointerId);
     }
@@ -760,16 +766,60 @@ export default function StripCanvas({ videoRef }: StripCanvasProps) {
           : pixelToIntensityValue(y, strip.stripY, STRIP_HEIGHT);
       
       const pointCount = strip.stripType === 'waveform' ? WAVEFORM_POINT_COUNT : CURVE_POINT_COUNT;
-      const newPoints = dragTarget.dragCurve.points.map(p => ({...p}));
       const idx = Math.round(curveX * (pointCount - 1));
-      if (idx >= 0 && idx < newPoints.length) {
-        newPoints[idx] = { x: newPoints[idx].x, y: curveY };
-      }
       
-      setDragTarget({
-        ...dragTarget,
-        dragCurve: { ...dragTarget.dragCurve, points: newPoints },
-      });
+      if (idx >= 0 && idx < pointCount && dragTarget.lastStrokeIdx !== undefined && dragTarget.lastStrokeY !== undefined) {
+        // Check for cycle jump in waveform strip
+        if (strip.stripType === 'waveform') {
+          const halfPoint = Math.floor(pointCount / 2);
+          const jumped = Math.abs(idx - dragTarget.lastStrokeIdx) > halfPoint;
+          
+          if (jumped) {
+            // Start new segment, don't interpolate across jump
+            const newPoints = dragTarget.dragCurve.points.map(p => ({...p}));
+            newPoints[idx] = { x: newPoints[idx].x, y: curveY };
+            
+            setDragTarget({
+              ...dragTarget,
+              dragCurve: { ...dragTarget.dragCurve, points: newPoints },
+              lastStrokeIdx: idx,
+              lastStrokeY: curveY,
+            });
+          } else {
+            // Normal interpolation
+            const newPoints = applyStrokeSegment(
+              dragTarget.dragCurve.points,
+              dragTarget.lastStrokeIdx,
+              dragTarget.lastStrokeY,
+              idx,
+              curveY
+            );
+            
+            setDragTarget({
+              ...dragTarget,
+              dragCurve: { ...dragTarget.dragCurve, points: newPoints },
+              lastStrokeIdx: idx,
+              lastStrokeY: curveY,
+            });
+          }
+        } else {
+          // Pitch and intensity strips - always interpolate
+          const newPoints = applyStrokeSegment(
+            dragTarget.dragCurve.points,
+            dragTarget.lastStrokeIdx,
+            dragTarget.lastStrokeY,
+            idx,
+            curveY
+          );
+          
+          setDragTarget({
+            ...dragTarget,
+            dragCurve: { ...dragTarget.dragCurve, points: newPoints },
+            lastStrokeIdx: idx,
+            lastStrokeY: curveY,
+          });
+        }
+      }
     }
   }, [isDragging, dragTarget, activeScene, selectedLayer, videoRef, getStripAtY, getMarkerAtPosition, dispatch]);
 

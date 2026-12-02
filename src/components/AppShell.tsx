@@ -366,11 +366,21 @@ export default function AppShell() {
       // Encode to WAV
       const wavBlob = encodeWAV(renderResult.samples, 48000);
       
+      // Determine filename based on video source
+      let filename = 'ghostreel-custom.wav';
+      if (activeScene.videoSource.type === 'bundled') {
+        if (activeScene.videoSource.name === 'shot1.mp4') {
+          filename = 'ghostreel-shot1.wav';
+        } else if (activeScene.videoSource.name === 'shot2.mp4') {
+          filename = 'ghostreel-shot2.wav';
+        }
+      }
+      
       // Download the file
       const url = URL.createObjectURL(wavBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'ghostreel-shot1.wav';
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

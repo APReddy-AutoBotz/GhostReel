@@ -427,7 +427,7 @@ Core strategy: Build the audio engine first with pure functions testable in Node
 
 ### CHECKPOINT: Stage C Review
 
-- [-] 43. Checkpoint - Ensure UI and playback work
+- [x] 43. Checkpoint - Ensure UI and playback work
   - Ensure application shell displays correctly
   - Ensure video loads and plays
   - Ensure strips render and scroll in sync
