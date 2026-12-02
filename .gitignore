@@ -25,3 +25,6 @@ dist-ssr
 
 # Do NOT ignore .kiro directory
 # .kiro/
+
+# Large recordings and demo output
+output/

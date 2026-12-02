@@ -85,10 +85,14 @@ GhostReel is built using the following open-source libraries:
 ## Assets
 
 ### Bundled Videos
-- **shot1.mp4** and **shot2.mp4** are ffmpeg test patterns generated specifically for this project
-  - Created using: `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=24 -t [duration] -c:v libx264 -pix_fmt yuv420p [output].mp4`
-  - No external video content is used
-  - Generated test patterns are in the public domain
+
+Both clips use the same locked camera and original corridor. A JavaScript ray tracer projects a 19.6-metre corridor onto a 1280 × 720 frame. Boxes form the recessed doorways, handles, tile floor and single ceiling fixture. Cylinders form the service pipes. Seeded noise supplies chipped paint, plaster stains, worn metal and film grain.
+
+**Shot 1 (8 seconds, 192 frames):** The light cuts to near-black at frame 48 (2.000 seconds), then returns to about one sixth of its opening level.
+
+**Shot 2 (12 seconds, 288 frames):** A shrouded silhouette appears at frame 72 (3.000 seconds) and grows as it approaches the camera.
+
+The geometry, silhouette, textures, lighting and grain were generated from arithmetic and a fixed seed. The inputs consist entirely of source code. Node.js 24.22.1 rendered RGB frames and piped them directly to FFmpeg 9.1 for H.264 encoding.
 
 ## Fonts
 
