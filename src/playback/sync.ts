@@ -43,10 +43,10 @@ export function getAudioLatency(ctx: AudioContext, userOffsetMs: number = 0): nu
   const measuredDelay = getMeasuredDelay(ctx);
   const effectiveLatency = measuredDelay !== null ? Math.max(reportedLatency, measuredDelay) : reportedLatency;
   
-  // User offset: positive makes audio earlier (reduces latency)
+  // User offset: positive makes audio earlier (larger latency = buffer starts further ahead)
   const userOffsetSeconds = userOffsetMs / 1000;
   
-  return effectiveLatency - userOffsetSeconds;
+  return effectiveLatency + userOffsetSeconds;
 }
 
 /**

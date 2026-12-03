@@ -57,7 +57,9 @@ export default function AppShell() {
       window.removeEventListener('pointerdown', warmup);
       window.removeEventListener('keydown', warmup);
     };
-  }, []);  const [showTour, setShowTour] = useState(false);
+  }, []);
+
+  const [showTour, setShowTour] = useState(false);
 
   // Check if tour should be shown on mount
   useEffect(() => {

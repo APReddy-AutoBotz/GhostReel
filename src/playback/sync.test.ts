@@ -186,9 +186,9 @@ describe('sync timing functions', () => {
         getOutputTimestamp: undefined,
       } as unknown as AudioContext;
 
-      // reported = 0.050, userOffset = +20ms = -0.020 from latency
+      // reported = 0.050, userOffset = +20ms = +0.020 to latency
       const result = getAudioLatency(mockCtx, 20);
-      expect(result).toBeCloseTo(0.030, 10);
+      expect(result).toBeCloseTo(0.070, 10);
     });
 
     it('applies negative user offset (makes audio later)', () => {
@@ -198,9 +198,31 @@ describe('sync timing functions', () => {
         getOutputTimestamp: undefined,
       } as unknown as AudioContext;
 
-      // reported = 0.050, userOffset = -20ms = +0.020 to latency
+      // reported = 0.050, userOffset = -20ms = -0.020 from latency
       const result = getAudioLatency(mockCtx, -20);
-      expect(result).toBeCloseTo(0.070, 10);
+      expect(result).toBeCloseTo(0.030, 10);
+    });
+
+    it('with offset +100ms, start offset is 0.1s larger than with offset 0', () => {
+      const mockCtx = {
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
+
+      const latencyWithOffset0 = getAudioLatency(mockCtx, 0);
+      const latencyWithOffset100 = getAudioLatency(mockCtx, 100);
+      
+      // Start offset = videoTime + latency
+      // With +100ms offset, latency is 0.1s larger
+      expect(latencyWithOffset100 - latencyWithOffset0).toBeCloseTo(0.1, 10);
+      
+      // For example, at videoTime = 2.0s:
+      const videoTime = 2.0;
+      const offset0 = calculateStartOffset(videoTime, latencyWithOffset0);
+      const offset100 = calculateStartOffset(videoTime, latencyWithOffset100);
+      
+      expect(offset100 - offset0).toBeCloseTo(0.1, 10);
     });
 
     it('handles undefined outputLatency', () => {

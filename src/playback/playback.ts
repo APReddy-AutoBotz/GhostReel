@@ -298,8 +298,8 @@ export async function startPlayback(
           lastVideoFrameExpectedDisplayTime = metadata.expectedDisplayTime;
           lastVideoFrameCallbackTime = performance.now();
           
-          // Schedule next callback
-          if (videoElement === video && currentSource) {
+          // Schedule next callback while this video is active and generation hasn't changed
+          if (videoElement === video && playbackGeneration === myGeneration) {
             videoFrameCallbackId = video.requestVideoFrameCallback(callback);
           }
         };
@@ -325,7 +325,26 @@ export async function startPlayback(
       
       // Wait for first video frame callback or 100ms timeout
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, 100);
+        const startWait = lastVideoFrameCallbackTime;
+        
+        // Check for frame arrival
+        const checkForFrame = () => {
+          if (lastVideoFrameCallbackTime > startWait) {
+            // Frame callback received
+            resolve();
+          } else {
+            // No frame yet, schedule another check or timeout after 100ms total
+            if (performance.now() - startWait < 100) {
+              setTimeout(checkForFrame, 10);
+            } else {
+              // Timeout after 100ms
+              resolve();
+            }
+          }
+        };
+        
+        // Start checking after a small delay to allow callback to fire
+        setTimeout(checkForFrame, 10);
       });
       
       // Check generation again after wait
