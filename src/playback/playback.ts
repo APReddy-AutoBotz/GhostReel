@@ -13,7 +13,26 @@ import {
   calculateAudioPosition,
   calculateDrift,
   getAudioLatency,
+  presentedVideoTime,
 } from './sync';
+
+// Type definition for requestVideoFrameCallback (not yet in TypeScript lib)
+interface VideoFrameCallbackMetadata {
+  presentationTime: number;
+  expectedDisplayTime: number;
+  width: number;
+  height: number;
+  mediaTime: number;
+  presentedFrames: number;
+  processingDuration?: number;
+}
+
+declare global {
+  interface HTMLVideoElement {
+    requestVideoFrameCallback(callback: (now: number, metadata: VideoFrameCallbackMetadata) => void): number;
+    cancelVideoFrameCallback(handle: number): void;
+  }
+}
 
 let audioContext: AudioContext | null = null;
 let currentSource: AudioBufferSourceNode | null = null;
@@ -25,14 +44,22 @@ let currentLatency: number = 0;
 let driftCheckInterval: number | null = null;
 let videoElement: HTMLVideoElement | null = null;
 let playbackGeneration: number = 0; // Counter to detect stops during async operations
+let userSyncOffsetMs: number = 0; // User-configured sync offset in ms
+
+// Video frame presentation tracking
+let lastVideoFrameMediaTime: number = 0;
+let lastVideoFrameExpectedDisplayTime: number = 0;
+let lastVideoFrameCallbackTime: number = 0;
+let videoFrameCallbackId: number | null = null;
 
 /**
  * Initialize or resume AudioContext.
  * Must be called from user gesture (button click, etc.)
+ * Uses device's native sample rate with 'interactive' latency hint.
  */
 function ensureAudioContext(): AudioContext {
   if (!audioContext) {
-    audioContext = new AudioContext({ sampleRate: 48000 });
+    audioContext = new AudioContext({ latencyHint: 'interactive' });
   }
   
   if (audioContext.state === 'suspended') {
@@ -58,6 +85,12 @@ export function stopPlayback(): void {
   if (driftCheckInterval !== null) {
     clearInterval(driftCheckInterval);
     driftCheckInterval = null;
+  }
+  
+  // Cancel video frame callback
+  if (videoFrameCallbackId !== null && videoElement && videoElement.cancelVideoFrameCallback) {
+    videoElement.cancelVideoFrameCallback(videoFrameCallbackId);
+    videoFrameCallbackId = null;
   }
   
   // Clear references immediately so new playback can start
@@ -140,9 +173,18 @@ function checkDrift(): void {
   
   try {
     // Update latency for this check
-    currentLatency = getAudioLatency(audioContext);
+    currentLatency = getAudioLatency(audioContext, userSyncOffsetMs);
     
-    const videoTime = videoElement.currentTime;
+    // Use presented video time from requestVideoFrameCallback
+    const now = performance.now();
+    const videoTime = presentedVideoTime(
+      now,
+      lastVideoFrameMediaTime,
+      lastVideoFrameExpectedDisplayTime,
+      lastVideoFrameCallbackTime,
+      videoElement.currentTime
+    );
+    
     const audioPosition = calculateAudioPosition(
       audioContext.currentTime,
       startTime,
@@ -247,20 +289,72 @@ export async function startPlayback(
     let offset: number;
     
     if (video) {
-      // If video provided, start it first and wait for play promise
+      // Set up requestVideoFrameCallback tracking
+      const setupVideoFrameCallback = () => {
+        if (!video.requestVideoFrameCallback) return;
+        
+        const callback = (_now: number, metadata: VideoFrameCallbackMetadata) => {
+          lastVideoFrameMediaTime = metadata.mediaTime;
+          lastVideoFrameExpectedDisplayTime = metadata.expectedDisplayTime;
+          lastVideoFrameCallbackTime = performance.now();
+          
+          // Schedule next callback
+          if (videoElement === video && currentSource) {
+            videoFrameCallbackId = video.requestVideoFrameCallback(callback);
+          }
+        };
+        
+        videoFrameCallbackId = video.requestVideoFrameCallback(callback);
+      };
+      
+      setupVideoFrameCallback();
+      
+      // Start video and wait for play promise
       await video.play();
       
       // Check if stopped during await
       if (playbackGeneration !== myGeneration) {
         // Another start or stop happened, abandon this attempt
+        if (videoFrameCallbackId !== null && video.cancelVideoFrameCallback) {
+          video.cancelVideoFrameCallback(videoFrameCallbackId);
+          videoFrameCallbackId = null;
+        }
         newGainNode.disconnect();
         return;
       }
       
-      // Use actual video time after play() completes
-      offset = calculateStartOffset(video.currentTime, currentLatency);
+      // Wait for first video frame callback or 100ms timeout
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 100);
+      });
+      
+      // Check generation again after wait
+      if (playbackGeneration !== myGeneration) {
+        if (videoFrameCallbackId !== null && video.cancelVideoFrameCallback) {
+          video.cancelVideoFrameCallback(videoFrameCallbackId);
+          videoFrameCallbackId = null;
+        }
+        newGainNode.disconnect();
+        return;
+      }
+      
+      // Update latency after warmup
+      currentLatency = getAudioLatency(ctx, userSyncOffsetMs);
+      
+      // Use presented video time for start offset
+      const now = performance.now();
+      const videoTime = presentedVideoTime(
+        now,
+        lastVideoFrameMediaTime,
+        lastVideoFrameExpectedDisplayTime,
+        lastVideoFrameCallbackTime,
+        video.currentTime
+      );
+      
+      offset = calculateStartOffset(videoTime, currentLatency);
     } else {
       // No video - use the provided start time
+      currentLatency = getAudioLatency(ctx, userSyncOffsetMs);
       offset = calculateStartOffset(startTimeSeconds, currentLatency);
     }
     
@@ -325,6 +419,32 @@ export function isPlaying(): boolean {
 }
 
 /**
+ * Warm up AudioContext on first user interaction.
+ * Creates and resumes the context so latency figures have settled before first play.
+ */
+export function warmupAudioContext(): void {
+  ensureAudioContext();
+}
+
+/**
+ * Set user-configured sync offset.
+ * Positive values make audio earlier (reduce latency).
+ * 
+ * @param offsetMs Offset in milliseconds, range -300 to 300
+ */
+export function setUserSyncOffset(offsetMs: number): void {
+  userSyncOffsetMs = Math.max(-300, Math.min(300, offsetMs));
+}
+
+/**
+ * Get current user sync offset.
+ * @returns Offset in milliseconds
+ */
+export function getUserSyncOffset(): number {
+  return userSyncOffsetMs;
+}
+
+/**
  * Reset module state for testing.
  * @internal
  */
@@ -339,6 +459,11 @@ export function _resetForTesting(): void {
   currentLatency = 0;
   videoElement = null;
   playbackGeneration = 0;
+  userSyncOffsetMs = 0;
+  lastVideoFrameMediaTime = 0;
+  lastVideoFrameExpectedDisplayTime = 0;
+  lastVideoFrameCallbackTime = 0;
+  videoFrameCallbackId = null;
   if (driftCheckInterval !== null) {
     clearInterval(driftCheckInterval);
     driftCheckInterval = null;

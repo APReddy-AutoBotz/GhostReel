@@ -1,5 +1,5 @@
 ﻿import { useAppContext } from '../context/AppContext';
-import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
+import { startPlayback, stopPlayback, setVolume, warmupAudioContext, setUserSyncOffset } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
 import { encodeWAV, parseWavHeader, decodeWav } from '../engine/wav';
@@ -17,6 +17,7 @@ export default function AppShell() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentBufferRef = useRef<Float32Array | null>(null);
   const playingRef = useRef(false);
+  const contextWarmedUpRef = useRef(false);
 
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
   const canUndo = state.undoStack.length > 0;
@@ -28,7 +29,35 @@ export default function AppShell() {
   const [exportedFileInfo, setExportedFileInfo] = useState<{ sampleRate: number; channels: number; bitDepth: number; duration: number; buffer: Float32Array } | null>(null);
   const [verifyMessage, setVerifyMessage] = useState<string>('');
   const [projectMessage, setProjectMessage] = useState<string>('');
-  const [showTour, setShowTour] = useState(false);
+
+  // Load sync offset from localStorage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('ghostreel_sync_offset');
+    if (saved) {
+      const offset = parseFloat(saved);
+      if (!isNaN(offset)) {
+        setUserSyncOffset(offset);
+      }
+    }
+  }, []);
+
+  // Warm up AudioContext on first interaction
+  useEffect(() => {
+    const warmup = () => {
+      if (!contextWarmedUpRef.current) {
+        warmupAudioContext();
+        contextWarmedUpRef.current = true;
+      }
+    };
+
+    window.addEventListener('pointerdown', warmup, { once: true });
+    window.addEventListener('keydown', warmup, { once: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', warmup);
+      window.removeEventListener('keydown', warmup);
+    };
+  }, []);  const [showTour, setShowTour] = useState(false);
 
   // Check if tour should be shown on mount
   useEffect(() => {

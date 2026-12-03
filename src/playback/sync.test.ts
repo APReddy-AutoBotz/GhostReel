@@ -7,6 +7,8 @@ import {
   calculateAudioPosition,
   calculateDrift,
   getAudioLatency,
+  getMeasuredDelay,
+  presentedVideoTime,
 } from './sync';
 
 describe('sync timing functions', () => {
@@ -62,24 +64,153 @@ describe('sync timing functions', () => {
     });
   });
 
+  describe('getMeasuredDelay', () => {
+    it('returns null if getOutputTimestamp is unavailable', () => {
+      const mockCtx = {
+        currentTime: 10.0,
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
+
+      expect(getMeasuredDelay(mockCtx)).toBeNull();
+    });
+
+    it('returns null if performanceTime is zero or negative', () => {
+      const mockCtx = {
+        currentTime: 10.0,
+        getOutputTimestamp: () => ({
+          contextTime: 9.9,
+          performanceTime: 0,
+        }),
+      } as unknown as AudioContext;
+
+      expect(getMeasuredDelay(mockCtx)).toBeNull();
+    });
+
+    it('calculates measuredDelay correctly when valid', () => {
+      const mockCtx = {
+        currentTime: 10.0,
+        getOutputTimestamp: () => ({
+          contextTime: 9.85,
+          performanceTime: 5000,
+        }),
+      } as unknown as AudioContext;
+
+      // Mock performance.now()
+      const originalNow = performance.now;
+      performance.now = () => 5100;
+
+      // measuredDelay = 10.0 - (9.85 + (5100 - 5000) / 1000)
+      //               = 10.0 - (9.85 + 0.1) = 10.0 - 9.95 = 0.05
+      const result = getMeasuredDelay(mockCtx);
+      expect(result).toBeCloseTo(0.05, 10);
+
+      performance.now = originalNow;
+    });
+
+    it('returns null if measured delay is negative', () => {
+      const mockCtx = {
+        currentTime: 10.0,
+        getOutputTimestamp: () => ({
+          contextTime: 10.5,
+          performanceTime: 5000,
+        }),
+      } as unknown as AudioContext;
+
+      const originalNow = performance.now;
+      performance.now = () => 5100;
+
+      const result = getMeasuredDelay(mockCtx);
+      expect(result).toBeNull();
+
+      performance.now = originalNow;
+    });
+
+    it('returns null if measured delay exceeds 0.5 seconds', () => {
+      const mockCtx = {
+        currentTime: 10.0,
+        getOutputTimestamp: () => ({
+          contextTime: 9.0,
+          performanceTime: 5000,
+        }),
+      } as unknown as AudioContext;
+
+      const originalNow = performance.now;
+      performance.now = () => 5100;
+
+      // measuredDelay = 10.0 - (9.0 + 0.1) = 0.9 > 0.5
+      const result = getMeasuredDelay(mockCtx);
+      expect(result).toBeNull();
+
+      performance.now = originalNow;
+    });
+  });
+
   describe('getAudioLatency', () => {
-    it('sums baseLatency and outputLatency', () => {
+    it('uses reported latency when measured delay is unavailable', () => {
       const mockCtx = {
         baseLatency: 0.005,
         outputLatency: 0.010,
-      } as AudioContext;
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
 
-      const result = getAudioLatency(mockCtx);
+      const result = getAudioLatency(mockCtx, 0);
       expect(result).toBeCloseTo(0.015, 10);
+    });
+
+    it('uses max of reported and measured delay', () => {
+      const mockCtx = {
+        baseLatency: 0.005,
+        outputLatency: 0.010,
+        currentTime: 10.0,
+        getOutputTimestamp: () => ({
+          contextTime: 9.90,
+          performanceTime: 5000,
+        }),
+      } as unknown as AudioContext;
+
+      const originalNow = performance.now;
+      performance.now = () => 5050;
+
+      // reported = 0.015, measured = 10.0 - (9.90 + 0.05) = 0.05
+      // max = 0.05
+      const result = getAudioLatency(mockCtx, 0);
+      expect(result).toBeCloseTo(0.05, 10);
+
+      performance.now = originalNow;
+    });
+
+    it('applies user offset (positive makes audio earlier)', () => {
+      const mockCtx = {
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
+
+      // reported = 0.050, userOffset = +20ms = -0.020 from latency
+      const result = getAudioLatency(mockCtx, 20);
+      expect(result).toBeCloseTo(0.030, 10);
+    });
+
+    it('applies negative user offset (makes audio later)', () => {
+      const mockCtx = {
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
+
+      // reported = 0.050, userOffset = -20ms = +0.020 to latency
+      const result = getAudioLatency(mockCtx, -20);
+      expect(result).toBeCloseTo(0.070, 10);
     });
 
     it('handles undefined outputLatency', () => {
       const mockCtx = {
         baseLatency: 0.005,
         outputLatency: undefined,
+        getOutputTimestamp: undefined,
       } as unknown as AudioContext;
 
-      const result = getAudioLatency(mockCtx);
+      const result = getAudioLatency(mockCtx, 0);
       expect(result).toBeCloseTo(0.005, 10);
     });
 
@@ -87,10 +218,44 @@ describe('sync timing functions', () => {
       const mockCtx = {
         baseLatency: 0.0,
         outputLatency: 0.0,
-      } as AudioContext;
+        getOutputTimestamp: undefined,
+      } as unknown as AudioContext;
 
-      const result = getAudioLatency(mockCtx);
+      const result = getAudioLatency(mockCtx, 0);
       expect(result).toBe(0);
+    });
+  });
+
+  describe('presentedVideoTime', () => {
+    it('returns fallback when lastCallbackTime is zero', () => {
+      const result = presentedVideoTime(5000, 0, 0, 0, 2.5);
+      expect(result).toBe(2.5);
+    });
+
+    it('returns fallback when callback is older than 200ms', () => {
+      const result = presentedVideoTime(5250, 2.0, 5000, 5000, 2.5);
+      expect(result).toBe(2.5);
+    });
+
+    it('calculates presented time from recent callback', () => {
+      // Last callback at performance time 5000ms, media time 2.0s, expected display 5000ms
+      // Current time 5100ms (100ms later)
+      // Presented time = 2.0 + (5100 - 5000) / 1000 = 2.1s
+      const result = presentedVideoTime(5100, 2.0, 5000, 5000, 2.5);
+      expect(result).toBeCloseTo(2.1, 10);
+    });
+
+    it('handles callback received slightly after expected display', () => {
+      // Callback received at 5010ms, media time 2.0s, expected display 5000ms
+      // Current time 5050ms
+      // Presented time = 2.0 + (5050 - 5000) / 1000 = 2.05s
+      const result = presentedVideoTime(5050, 2.0, 5000, 5010, 2.5);
+      expect(result).toBeCloseTo(2.05, 10);
+    });
+
+    it('handles zero media time', () => {
+      const result = presentedVideoTime(5100, 0.0, 5000, 5000, 1.0);
+      expect(result).toBeCloseTo(0.1, 10);
     });
   });
 });

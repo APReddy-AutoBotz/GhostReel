@@ -107,6 +107,7 @@ class MockHTMLVideoElement {
   public currentTime = 0;
   public paused = true; // Start paused
   public ended = false;
+  private _requestVideoFrameCallbackSupported = false;
   
   play(): Promise<void> {
     this.paused = false; // Unpauses when play() is called
@@ -115,6 +116,28 @@ class MockHTMLVideoElement {
   
   pause(): void {
     this.paused = true;
+  }
+  
+  requestVideoFrameCallback(callback: (now: number, metadata: any) => void): number {
+    // For testing, immediately call the callback if supported
+    if (this._requestVideoFrameCallbackSupported) {
+      setTimeout(() => {
+        callback(performance.now(), {
+          mediaTime: this.currentTime,
+          expectedDisplayTime: performance.now(),
+          presentationTime: performance.now(),
+          width: 1920,
+          height: 1080,
+          presentedFrames: 0,
+        });
+      }, 0);
+      return 1;
+    }
+    return 0;
+  }
+  
+  cancelVideoFrameCallback(handle: number): void {
+    // No-op for testing
   }
 }
 
@@ -223,14 +246,21 @@ describe('Playback Engine', () => {
     });
 
     it('should set up drift detection when video element provided', async () => {
+      vi.useFakeTimers();
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      await startPlayback(buffer, 0, 0.8, 48000, video);
+      const startPromise = startPlayback(buffer, 0, 0.8, 48000, video);
+      
+      // Advance timers to allow the 100ms timeout to complete
+      await vi.advanceTimersByTimeAsync(150);
+      await startPromise;
 
       expect(isPlaying()).toBe(true);
       // Drift check interval should be set up (checked every 100ms)
+      
+      vi.useRealTimers();
     });
   });
 
@@ -276,17 +306,23 @@ describe('Playback Engine', () => {
     });
 
     it('should clear drift check interval', async () => {
+      vi.useFakeTimers();
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      await startPlayback(buffer, 0, 0.8, 48000, video);
+      const startPromise = startPlayback(buffer, 0, 0.8, 48000, video);
+      await vi.advanceTimersByTimeAsync(150);
+      await startPromise;
+      
       stopPlayback();
 
       vi.advanceTimersByTime(20);
       
       // Interval should be cleared (no errors from drift checking)
       expect(isPlaying()).toBe(false);
+      
+      vi.useRealTimers();
     });
   });
 
@@ -371,11 +407,14 @@ describe('Playback Engine', () => {
 
   describe('drift detection', () => {
     it('should detect and correct drift exceeding 40ms', async () => {
+      vi.useFakeTimers();
       const buffer = new Float32Array(96000); // 2 seconds
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      await startPlayback(buffer, 0, 0.8, 48000, video);
+      const startPromise = startPlayback(buffer, 0, 0.8, 48000, video);
+      await vi.advanceTimersByTimeAsync(150);
+      await startPromise;
 
       // Simulate video advancing faster than audio
       video.currentTime = 0.5;
@@ -386,14 +425,19 @@ describe('Playback Engine', () => {
 
       // Playback should still be active (resynced)
       expect(isPlaying()).toBe(true);
+      
+      vi.useRealTimers();
     });
 
     it('should not resync for drift under 40ms', async () => {
+      vi.useFakeTimers();
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      await startPlayback(buffer, 0, 0.8, 48000, video);
+      const startPromise = startPlayback(buffer, 0, 0.8, 48000, video);
+      await vi.advanceTimersByTimeAsync(150);
+      await startPromise;
 
       // Simulate small drift (30ms)
       video.currentTime = 0.5;
@@ -406,6 +450,8 @@ describe('Playback Engine', () => {
 
       // Should still be playing (no resync needed for small drift)
       expect(isPlaying()).toBe(wasPlaying);
+      
+      vi.useRealTimers();
     });
   });
 

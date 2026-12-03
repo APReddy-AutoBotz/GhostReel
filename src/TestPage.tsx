@@ -5,7 +5,8 @@ import { useState, useRef, useEffect } from 'react';
 import { getStarterRecipes } from './data/recipes';
 import { renderScene } from './engine/synthesis';
 import { encodeWAV } from './engine/wav';
-import { getAudioLatency } from './playback/sync';
+import { getAudioLatency, getMeasuredDelay } from './playback/sync';
+import { setUserSyncOffset } from './playback/playback';
 import type { Scene, Cue, Curve } from './types';
 
 function TestPage() {
@@ -13,12 +14,69 @@ function TestPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveformPoints, setWaveformPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [latencyInfo, setLatencyInfo] = useState<{ baseLatency: number; outputLatency: number; total: number } | null>(null);
+  const [syncOffset, setSyncOffset] = useState<number>(() => {
+    const saved = localStorage.getItem('ghostreel_sync_offset');
+    return saved ? parseFloat(saved) : 0;
+  });
+  const [detailedLatency, setDetailedLatency] = useState<{
+    sampleRate: number;
+    baseLatency: number;
+    outputLatency: number;
+    measuredDelay: number | null;
+    userOffset: number;
+    totalLatency: number;
+  } | null>(null);
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+  const latencyIntervalRef = useRef<number | null>(null);
   
   const recipes = getStarterRecipes();
+  
+  // Apply sync offset on mount and when it changes
+  useEffect(() => {
+    setUserSyncOffset(syncOffset);
+    localStorage.setItem('ghostreel_sync_offset', syncOffset.toString());
+  }, [syncOffset]);
+  
+  // Update detailed latency readout once per second
+  useEffect(() => {
+    if (!audioContextRef.current || !isPlaying) {
+      if (latencyIntervalRef.current) {
+        clearInterval(latencyIntervalRef.current);
+        latencyIntervalRef.current = null;
+      }
+      return;
+    }
+    
+    const updateLatency = () => {
+      const ctx = audioContextRef.current;
+      if (!ctx) return;
+      
+      const measuredDelay = getMeasuredDelay(ctx);
+      const totalLatency = getAudioLatency(ctx, syncOffset);
+      
+      setDetailedLatency({
+        sampleRate: ctx.sampleRate,
+        baseLatency: ctx.baseLatency * 1000,
+        outputLatency: (ctx.outputLatency || 0) * 1000,
+        measuredDelay: measuredDelay !== null ? measuredDelay * 1000 : null,
+        userOffset: syncOffset,
+        totalLatency: totalLatency * 1000,
+      });
+    };
+    
+    updateLatency(); // Update immediately
+    latencyIntervalRef.current = window.setInterval(updateLatency, 1000);
+    
+    return () => {
+      if (latencyIntervalRef.current) {
+        clearInterval(latencyIntervalRef.current);
+        latencyIntervalRef.current = null;
+      }
+    };
+  }, [isPlaying, syncOffset]);
   
   // Initialize waveform from first recipe
   useEffect(() => {
@@ -179,7 +237,7 @@ function TestPage() {
     try {
       // Create AudioContext if needed
       if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContext({ sampleRate: 48000 });
+        audioContextRef.current = new AudioContext({ latencyHint: 'interactive' });
       }
       
       const audioContext = audioContextRef.current;
@@ -347,11 +405,69 @@ function TestPage() {
       
       <div style={{ marginTop: '30px' }}>
         <h2>Playback</h2>
-        {latencyInfo && (
+        
+        {/* Sync Offset Control */}
+        <div style={{ marginBottom: '15px', padding: '15px', backgroundColor: '#1a1a1a', borderRadius: '4px' }}>
+          <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: 'bold' }}>
+            Preview sync offset (ms)
+          </label>
+          <p style={{ color: '#888', fontSize: '12px', marginTop: 0, marginBottom: '10px' }}>
+            Positive values make audio earlier. Range: -300 to +300 ms. Only affects live and file-check playback, never export.
+          </p>
+          <input
+            type="number"
+            value={syncOffset}
+            onChange={(e) => setSyncOffset(parseFloat(e.target.value) || 0)}
+            min={-300}
+            max={300}
+            step={5}
+            style={{
+              width: '100px',
+              padding: '8px',
+              fontSize: '14px',
+              backgroundColor: '#2a2a2a',
+              color: '#fff',
+              border: '1px solid #444',
+              borderRadius: '4px',
+            }}
+          />
+          <span style={{ marginLeft: '10px', color: '#888', fontSize: '14px' }}>ms</span>
+        </div>
+        
+        {/* Detailed Latency Readout */}
+        {detailedLatency && (
+          <div style={{ marginBottom: '15px', padding: '15px', backgroundColor: '#1a1a1a', borderRadius: '4px', fontSize: '13px', fontFamily: 'monospace' }}>
+            <div style={{ marginBottom: '5px' }}>
+              <strong>Latency Monitor</strong> (updated every 1s while playing)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '200px auto', gap: '5px', marginTop: '10px' }}>
+              <span style={{ color: '#888' }}>Context sample rate:</span>
+              <span>{detailedLatency.sampleRate} Hz</span>
+              
+              <span style={{ color: '#888' }}>Base latency:</span>
+              <span>{detailedLatency.baseLatency.toFixed(2)} ms</span>
+              
+              <span style={{ color: '#888' }}>Output latency:</span>
+              <span>{detailedLatency.outputLatency.toFixed(2)} ms</span>
+              
+              <span style={{ color: '#888' }}>Measured delay:</span>
+              <span>{detailedLatency.measuredDelay !== null ? `${detailedLatency.measuredDelay.toFixed(2)} ms` : 'N/A'}</span>
+              
+              <span style={{ color: '#888' }}>User offset:</span>
+              <span>{detailedLatency.userOffset.toFixed(0)} ms</span>
+              
+              <span style={{ color: '#888' }}>Total latency used:</span>
+              <span style={{ fontWeight: 'bold', color: '#0a84ff' }}>{detailedLatency.totalLatency.toFixed(2)} ms</span>
+            </div>
+          </div>
+        )}
+        
+        {latencyInfo && !detailedLatency && (
           <div style={{ marginBottom: '15px', padding: '10px', backgroundColor: '#1a1a1a', borderRadius: '4px', fontSize: '14px' }}>
             <strong>Audio Latency:</strong> baseLatency = {latencyInfo.baseLatency.toFixed(2)} ms, outputLatency = {latencyInfo.outputLatency.toFixed(2)} ms, total = {latencyInfo.total.toFixed(2)} ms
           </div>
         )}
+        
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
             onClick={playAudio}
