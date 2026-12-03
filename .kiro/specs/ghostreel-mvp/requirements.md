@@ -1,4 +1,4 @@
-# Requirements Document
+﻿# Requirements Document
 
 ## Introduction
 
@@ -107,7 +107,7 @@ The target user is an independent picture editor handling sound on horror or gen
 1. THE GhostReel SHALL allow the user to place a cue start marker, a named hit marker, and an end marker on each layer's timeline
 2. WHEN a hit marker is placed, THE GhostReel SHALL record its position in frames relative to the scene start
 3. THE GhostReel SHALL display the hit position in both frames and samples (at 48 kHz, 2000 samples per frame at 24 fps)
-4. WHEN the cue plays or is exported, THE curve position at the hit anchor SHALL be rendered at sample (hit frame Ãƒâ€” 2000) in both playback and export
+4. WHEN the cue plays or is exported, THE curve position at the hit anchor SHALL be rendered at sample (hit frame x 2000) in both playback and export
 5. THE GhostReel SHALL use a consistent time origin at the scene start (frame 0, time 0.0s, sample 0)
 
 ### REQ-C2: Independent Layer Control

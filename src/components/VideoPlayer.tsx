@@ -317,6 +317,22 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       </div>
 
       {/* Video Element */}
+      {/* Sync Diagnostics (when ?sync=1) - Above video */}
+      {showSyncDiagnostics && syncDiagnostics && (
+        <div style={{
+          textAlign: 'center',
+          backgroundColor: 'rgba(0, 0, 0, 0.7)',
+          color: '#fff',
+          padding: '4px 12px',
+          borderRadius: '4px',
+          fontSize: '12px',
+          fontFamily: 'monospace',
+          marginBottom: '4px',
+        }}>
+          Drift: {syncDiagnostics.driftMs >= 0 ? '+' : ''}{syncDiagnostics.driftMs.toFixed(1)}ms | Resyncs: {syncDiagnostics.resyncCount}
+        </div>
+      )}
+      
       <div className="video-container">
         <video
           ref={videoRef}
@@ -326,25 +342,6 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
         >
           Your browser does not support the video element.
         </video>
-        
-        {/* Sync Diagnostics (when ?sync=1) */}
-        {showSyncDiagnostics && syncDiagnostics && (
-          <div style={{
-            position: 'absolute',
-            bottom: '8px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            color: '#fff',
-            padding: '4px 12px',
-            borderRadius: '4px',
-            fontSize: '12px',
-            fontFamily: 'monospace',
-            pointerEvents: 'none',
-          }}>
-            Drift: {syncDiagnostics.driftMs >= 0 ? '+' : ''}{syncDiagnostics.driftMs.toFixed(1)}ms | Resyncs: {syncDiagnostics.resyncCount}
-          </div>
-        )}
       </div>
 
       {/* Error Display */}

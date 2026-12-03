@@ -1,0 +1,20 @@
+name: test-on-save
+on:
+  file_saved:
+    patterns:
+      - "src/engine/**/*.ts"
+      - "src/playback/**/*.ts"
+    exclude:
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+agent: general-task-execution
+prompt: |
+  The file {{file_path}} was just saved.
+  
+  Run vitest for the corresponding test file and report any failures.
+  
+  Steps:
+  1. Determine the test file path by replacing the extension with .test.ts (e.g., src/engine/curves.ts -> src/engine/curves.test.ts)
+  2. Run: npm test -- {{test_file_path}} --reporter=verbose
+  3. If tests pass, report: "✓ All tests passed for {{file_path}}"
+  4. If tests fail, report the failure details with file name, test name, and error message

@@ -52,7 +52,7 @@ GhostReel includes 29 property-based tests using **fast-check** that validate un
 - Identity application round-trips preserve curves
 - Project serialization round-trips preserve data
 
-Run the full test suite with `npm test`. All 178 tests must pass before any commit.
+Run the full test suite with `npm test`. All 227 tests must pass before any commit.
 
 ## How Audio Stays In Sync
 
@@ -88,6 +88,7 @@ A cue filling the full 60 seconds exceeds the 250 ms budget with 671 ms render t
 - **Maximum layers:** 3
 - **Platform:** Desktop browser (Chrome on Windows and macOS)
 - **Export format:** 48 kHz, 24-bit PCM, stereo WAV
+- **Preview sync:** Live preview is within about one frame of the picture on built-in or wired sound output. Bluetooth devices add their own delay. Use "Preview sync offset" on the Engine Tests page to correct it. The exported WAV is exact regardless.
 
 ## Requirements Not Implemented
 
