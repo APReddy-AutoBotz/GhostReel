@@ -1,6 +1,7 @@
 ﻿import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { timeToFrame, frameSeekTime, frameToTime } from '../engine/timeline';
+import { getSyncDiagnostics } from '../playback/playback';
 import './VideoPlayer.css';
 
 export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?: React.MutableRefObject<HTMLVideoElement | null> }) {
@@ -13,8 +14,34 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
   const [videoError, setVideoError] = useState<string>('');
   const [pendingVideoFile, setPendingVideoFile] = useState<{ file: File; fileName: string } | null>(null);
   const [showFrameRateConfirm, setShowFrameRateConfirm] = useState(false);
+  const [syncDiagnostics, setSyncDiagnostics] = useState<{ driftMs: number; resyncCount: number } | null>(null);
+  const [showSyncDiagnostics, setShowSyncDiagnostics] = useState(false);
 
   const activeScene = state.project.scenes[state.project.activeSceneIndex];
+
+  // Check for ?sync=1 in URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setShowSyncDiagnostics(params.get('sync') === '1');
+  }, []);
+
+  // Update sync diagnostics while playing
+  useEffect(() => {
+    if (!showSyncDiagnostics || !state.playback.isPlaying) {
+      setSyncDiagnostics(null);
+      return;
+    }
+
+    const updateDiagnostics = () => {
+      const diag = getSyncDiagnostics();
+      setSyncDiagnostics(diag);
+    };
+
+    updateDiagnostics();
+    const interval = setInterval(updateDiagnostics, 100);
+
+    return () => clearInterval(interval);
+  }, [showSyncDiagnostics, state.playback.isPlaying]);
 
   // Update video source when scene changes
   useEffect(() => {
@@ -299,6 +326,25 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
         >
           Your browser does not support the video element.
         </video>
+        
+        {/* Sync Diagnostics (when ?sync=1) */}
+        {showSyncDiagnostics && syncDiagnostics && (
+          <div style={{
+            position: 'absolute',
+            bottom: '8px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            backgroundColor: 'rgba(0, 0, 0, 0.7)',
+            color: '#fff',
+            padding: '4px 12px',
+            borderRadius: '4px',
+            fontSize: '12px',
+            fontFamily: 'monospace',
+            pointerEvents: 'none',
+          }}>
+            Drift: {syncDiagnostics.driftMs >= 0 ? '+' : ''}{syncDiagnostics.driftMs.toFixed(1)}ms | Resyncs: {syncDiagnostics.resyncCount}
+          </div>
+        )}
       </div>
 
       {/* Error Display */}

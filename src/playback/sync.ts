@@ -2,7 +2,72 @@
  * Audio/Video Synchronization Timing Functions
  * 
  * Pure functions for calculating audio offsets and drift with latency compensation.
+ * Uses unified performance.now() clock with getOutputTimestamp for accurate timing.
  */
+
+/**
+ * Convert audio context time to performance time (when it will be heard).
+ * 
+ * @param contextTime AudioContext time
+ * @param ts Output timestamp from ctx.getOutputTimestamp()
+ * @returns Performance time in milliseconds when audio at contextTime will be heard
+ */
+export function heardPerfTimeOf(contextTime: number, ts: AudioContextOutputTimestamp): number {
+  return ts.performanceTime + (contextTime - ts.contextTime) * 1000;
+}
+
+/**
+ * Convert performance time to audio context time (what audio is being heard).
+ * 
+ * @param perfNow Current performance.now() time
+ * @param ts Output timestamp from ctx.getOutputTimestamp()
+ * @returns AudioContext time being heard at perfNow
+ */
+export function heardContextTimeAt(perfNow: number, ts: AudioContextOutputTimestamp): number {
+  return ts.contextTime + (perfNow - ts.performanceTime) / 1000;
+}
+
+/**
+ * Calculate video time at a given performance time.
+ * 
+ * @param perfTime Performance time in milliseconds
+ * @param frame Latest requestVideoFrameCallback metadata
+ * @returns Video media time in seconds
+ */
+export function videoTimeAt(perfTime: number, frame: { mediaTime: number; expectedDisplayTime: number }): number {
+  return frame.mediaTime + (perfTime - frame.expectedDisplayTime) / 1000;
+}
+
+/**
+ * Get output timestamp with fallback for missing data.
+ * 
+ * @param ctx AudioContext
+ * @param perfNow Current performance.now()
+ * @returns AudioContextOutputTimestamp
+ */
+export function getOutputTimestampSafe(ctx: AudioContext, perfNow: number): AudioContextOutputTimestamp {
+  if (ctx.getOutputTimestamp) {
+    const ts = ctx.getOutputTimestamp();
+    if (ts.performanceTime && ts.performanceTime > 0 && ts.contextTime !== undefined) {
+      return ts as AudioContextOutputTimestamp;
+    }
+  }
+  
+  // Fallback: use current time with reported latency
+  const latency = ctx.baseLatency + (ctx.outputLatency || 0);
+  return {
+    performanceTime: perfNow,
+    contextTime: ctx.currentTime - latency,
+  };
+}
+
+/**
+ * AudioContext output timestamp type.
+ */
+export interface AudioContextOutputTimestamp {
+  performanceTime: number;
+  contextTime: number;
+}
 
 /**
  * Measure actual output delay using getOutputTimestamp.

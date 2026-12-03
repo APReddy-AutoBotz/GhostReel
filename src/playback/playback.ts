@@ -9,11 +9,10 @@
  */
 
 import {
-  calculateStartOffset,
-  calculateAudioPosition,
-  calculateDrift,
-  getAudioLatency,
-  presentedVideoTime,
+  heardPerfTimeOf,
+  heardContextTimeAt,
+  videoTimeAt,
+  getOutputTimestampSafe,
 } from './sync';
 
 // Type definition for requestVideoFrameCallback (not yet in TypeScript lib)
@@ -38,9 +37,8 @@ let audioContext: AudioContext | null = null;
 let currentSource: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
 let currentBuffer: AudioBuffer | null = null;
-let startTime: number = 0;
-let startOffset: number = 0;
-let currentLatency: number = 0;
+let scheduledWhen: number = 0; // Context time when source was scheduled
+let scheduledOffset: number = 0; // Buffer offset where source was scheduled
 let driftCheckInterval: number | null = null;
 let videoElement: HTMLVideoElement | null = null;
 let playbackGeneration: number = 0; // Counter to detect stops during async operations
@@ -49,8 +47,66 @@ let userSyncOffsetMs: number = 0; // User-configured sync offset in ms
 // Video frame presentation tracking
 let lastVideoFrameMediaTime: number = 0;
 let lastVideoFrameExpectedDisplayTime: number = 0;
-let lastVideoFrameCallbackTime: number = 0;
 let videoFrameCallbackId: number | null = null;
+
+// Drift detection state
+let previousDriftExceeded: boolean = false;
+let resyncCount: number = 0;
+
+/**
+ * Schedule audio source to start at specific context time.
+ * Uses unified performance.now() clock for accurate sync.
+ * 
+ * @param source AudioBufferSourceNode to schedule
+ * @param buffer AudioBuffer being played
+ * @param video Video element (optional, for calculating offset)
+ * @param ctx AudioContext
+ * @returns true if scheduled successfully, false if unable to schedule
+ */
+function scheduleAudioSource(
+  source: AudioBufferSourceNode,
+  buffer: AudioBuffer,
+  video: HTMLVideoElement | null,
+  ctx: AudioContext
+): boolean {
+  if (!video) {
+    // No video sync - start immediately
+    source.start(0, 0);
+    scheduledWhen = ctx.currentTime;
+    scheduledOffset = 0;
+    return true;
+  }
+  
+  const perfNow = performance.now();
+  const ts = getOutputTimestampSafe(ctx, perfNow);
+  
+  // Schedule 80ms in the future
+  const when = ctx.currentTime + 0.08;
+  
+  // Calculate when this will be heard
+  const heardAt = heardPerfTimeOf(when, ts);
+  
+  // Calculate video time at that moment
+  const frame = {
+    mediaTime: lastVideoFrameMediaTime,
+    expectedDisplayTime: lastVideoFrameExpectedDisplayTime,
+  };
+  
+  const videoTime = videoTimeAt(heardAt, frame);
+  
+  // Calculate buffer offset with user offset
+  let offset = videoTime + userSyncOffsetMs / 1000;
+  offset = Math.max(0, Math.min(offset, buffer.duration));
+  
+  // Schedule the source
+  source.start(when, offset);
+  
+  // Store scheduling info
+  scheduledWhen = when;
+  scheduledOffset = offset;
+  
+  return true;
+}
 
 /**
  * Initialize or resume AudioContext.
@@ -157,7 +213,8 @@ export function setVolume(volume: number): void {
 
 /**
  * Check for drift between audio and video.
- * If drift exceeds 40ms, restart audio playback.
+ * Uses unified performance.now() clock for accurate measurements.
+ * Resyncs only when drift exceeds 40ms on two consecutive checks.
  */
 function checkDrift(): void {
   if (!audioContext || !currentSource || !videoElement || !currentBuffer) {
@@ -172,53 +229,85 @@ function checkDrift(): void {
   }
   
   try {
-    // Update latency for this check
-    currentLatency = getAudioLatency(audioContext, userSyncOffsetMs);
+    const perfNow = performance.now();
+    const ts = getOutputTimestampSafe(audioContext, perfNow);
     
-    // Use presented video time from requestVideoFrameCallback
-    const now = performance.now();
-    const videoTime = presentedVideoTime(
-      now,
-      lastVideoFrameMediaTime,
-      lastVideoFrameExpectedDisplayTime,
-      lastVideoFrameCallbackTime,
-      videoElement.currentTime
-    );
+    // Skip check until we've reached the scheduled start time
+    const heardContextTime = heardContextTimeAt(perfNow, ts);
+    if (heardContextTime < scheduledWhen) {
+      return;
+    }
     
-    const audioPosition = calculateAudioPosition(
-      audioContext.currentTime,
-      startTime,
-      startOffset,
-      currentLatency
-    );
-    const drift = calculateDrift(videoTime, audioPosition);
+    // Calculate what audio is being heard now
+    const audioHeard = scheduledOffset + (heardContextTime - scheduledWhen) - userSyncOffsetMs / 1000;
     
-    // If drift exceeds 40ms, restart playback
-    if (drift > 0.040) {
+    // Calculate current video time
+    const frame = {
+      mediaTime: lastVideoFrameMediaTime,
+      expectedDisplayTime: lastVideoFrameExpectedDisplayTime,
+    };
+    const videoTime = videoTimeAt(perfNow, frame);
+    
+    // Calculate signed drift (positive = audio late, negative = audio early)
+    const drift = videoTime - audioHeard;
+    const driftExceeded = Math.abs(drift) > 0.040;
+    
+    // Resync only on two consecutive checks exceeding threshold
+    if (driftExceeded && previousDriftExceeded) {
       console.log(`Drift detected: ${(drift * 1000).toFixed(1)}ms, resyncing...`);
+      resyncCount++;
       
-      // Stop current source
-      if (currentSource) {
+      // Fade out old source over 10ms
+      const now = audioContext.currentTime;
+      if (gainNode) {
+        gainNode.gain.cancelScheduledValues(now);
+        gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+        gainNode.gain.linearRampToValueAtTime(0, now + 0.01);
+      }
+      
+      // Create new source with its own gain node
+      const newSource = audioContext.createBufferSource();
+      newSource.buffer = currentBuffer;
+      
+      const newGainNode = audioContext.createGain();
+      newGainNode.connect(audioContext.destination);
+      
+      // Fade in new source over 10ms
+      newGainNode.gain.setValueAtTime(0, now);
+      newGainNode.gain.linearRampToValueAtTime(gainNode?.gain.value || 1, now + 0.01);
+      
+      newSource.connect(newGainNode);
+      
+      // Schedule new source
+      scheduleAudioSource(newSource, currentBuffer, videoElement, audioContext);
+      
+      // Disconnect old source after fade
+      const oldSource = currentSource;
+      const oldGain = gainNode;
+      setTimeout(() => {
         try {
-          currentSource.stop();
+          oldSource.stop();
         } catch (e) {
           // Already stopped
         }
-        currentSource.disconnect();
-      }
+        oldSource.disconnect();
+        oldGain?.disconnect();
+      }, 15);
       
-      // Create new source at current video position with latency compensation
-      const newSource = audioContext.createBufferSource();
-      newSource.buffer = currentBuffer;
-      newSource.connect(gainNode!);
-      
-      const newOffset = calculateStartOffset(videoTime, currentLatency);
-      const clampedOffset = Math.max(0, Math.min(newOffset, currentBuffer.duration));
-      newSource.start(0, clampedOffset);
-      
+      // Update references
       currentSource = newSource;
-      startTime = audioContext.currentTime;
-      startOffset = clampedOffset;
+      gainNode = newGainNode;
+      
+      // Set up onended handler
+      newSource.onended = () => {
+        if (currentSource === newSource) {
+          stopPlayback();
+        }
+      };
+      
+      previousDriftExceeded = false; // Reset after resync
+    } else {
+      previousDriftExceeded = driftExceeded;
     }
   } catch (e) {
     // Ignore drift check errors
@@ -237,7 +326,7 @@ function checkDrift(): void {
  */
 export async function startPlayback(
   buffer: Float32Array,
-  startTimeSeconds: number,
+  _startTimeSeconds: number,
   volume: number,
   sampleRate: number = 48000,
   video?: HTMLVideoElement
@@ -249,12 +338,16 @@ export async function startPlayback(
   playbackGeneration++;
   const myGeneration = playbackGeneration;
   
+  // Reset frame data and drift state
+  lastVideoFrameMediaTime = 0;
+  lastVideoFrameExpectedDisplayTime = 0;
+  videoFrameCallbackId = null;
+  previousDriftExceeded = false;
+  resyncCount = 0;
+  
   try {
     // Ensure AudioContext is created and resumed (requires user gesture)
     const ctx = ensureAudioContext();
-    
-    // Get current audio latency
-    currentLatency = getAudioLatency(ctx);
     
     // Create AudioBuffer from Float32Array
     // The input is mono, but we'll create a stereo buffer for consistency
@@ -285,9 +378,6 @@ export async function startPlayback(
     currentBuffer = audioBuffer;
     videoElement = video || null;
     
-    // Calculate offset based on whether video is provided
-    let offset: number;
-    
     if (video) {
       // Set up requestVideoFrameCallback tracking
       const setupVideoFrameCallback = () => {
@@ -296,7 +386,6 @@ export async function startPlayback(
         const callback = (_now: number, metadata: VideoFrameCallbackMetadata) => {
           lastVideoFrameMediaTime = metadata.mediaTime;
           lastVideoFrameExpectedDisplayTime = metadata.expectedDisplayTime;
-          lastVideoFrameCallbackTime = performance.now();
           
           // Schedule next callback while this video is active and generation hasn't changed
           if (videoElement === video && playbackGeneration === myGeneration) {
@@ -325,16 +414,18 @@ export async function startPlayback(
       
       // Wait for first video frame callback or 100ms timeout
       await new Promise<void>((resolve) => {
-        const startWait = lastVideoFrameCallbackTime;
+        const startWait = lastVideoFrameExpectedDisplayTime;
+        const startTime = Date.now();
         
         // Check for frame arrival
         const checkForFrame = () => {
-          if (lastVideoFrameCallbackTime > startWait) {
+          if (lastVideoFrameExpectedDisplayTime > startWait) {
             // Frame callback received
             resolve();
           } else {
             // No frame yet, schedule another check or timeout after 100ms total
-            if (performance.now() - startWait < 100) {
+            const elapsed = Date.now() - startTime;
+            if (elapsed < 100) {
               setTimeout(checkForFrame, 10);
             } else {
               // Timeout after 100ms
@@ -356,40 +447,19 @@ export async function startPlayback(
         newGainNode.disconnect();
         return;
       }
-      
-      // Update latency after warmup
-      currentLatency = getAudioLatency(ctx, userSyncOffsetMs);
-      
-      // Use presented video time for start offset
-      const now = performance.now();
-      const videoTime = presentedVideoTime(
-        now,
-        lastVideoFrameMediaTime,
-        lastVideoFrameExpectedDisplayTime,
-        lastVideoFrameCallbackTime,
-        video.currentTime
-      );
-      
-      offset = calculateStartOffset(videoTime, currentLatency);
-    } else {
-      // No video - use the provided start time
-      currentLatency = getAudioLatency(ctx, userSyncOffsetMs);
-      offset = calculateStartOffset(startTimeSeconds, currentLatency);
     }
     
-    const clampedOffset = Math.max(0, Math.min(offset, audioBuffer.duration));
-    
-    // Create and start source after video has started
+    // Create and schedule source
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
     source.connect(newGainNode);
-    source.start(0, clampedOffset);
+    
+    // Schedule using new approach
+    scheduleAudioSource(source, audioBuffer, video || null, ctx);
     
     // Store source and gain node
     currentSource = source;
     gainNode = newGainNode;
-    startTime = ctx.currentTime;
-    startOffset = clampedOffset;
     
     // Set up drift detection if video element provided
     if (video) {
@@ -464,6 +534,47 @@ export function getUserSyncOffset(): number {
 }
 
 /**
+ * Get current sync drift and resync count for diagnostics.
+ * @returns Object with drift in ms and resync count, or null if not playing with video
+ */
+export function getSyncDiagnostics(): { driftMs: number; resyncCount: number } | null {
+  if (!audioContext || !currentSource || !videoElement || !currentBuffer) {
+    return null;
+  }
+  
+  try {
+    const perfNow = performance.now();
+    const ts = getOutputTimestampSafe(audioContext, perfNow);
+    
+    // Skip if not yet reached scheduled start time
+    const heardContextTime = heardContextTimeAt(perfNow, ts);
+    if (heardContextTime < scheduledWhen) {
+      return { driftMs: 0, resyncCount };
+    }
+    
+    // Calculate what audio is being heard now
+    const audioHeard = scheduledOffset + (heardContextTime - scheduledWhen) - userSyncOffsetMs / 1000;
+    
+    // Calculate current video time
+    const frame = {
+      mediaTime: lastVideoFrameMediaTime,
+      expectedDisplayTime: lastVideoFrameExpectedDisplayTime,
+    };
+    const videoTime = videoTimeAt(perfNow, frame);
+    
+    // Calculate signed drift (positive = audio late, negative = audio early)
+    const drift = videoTime - audioHeard;
+    
+    return {
+      driftMs: drift * 1000,
+      resyncCount,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
  * Reset module state for testing.
  * @internal
  */
@@ -473,16 +584,16 @@ export function _resetForTesting(): void {
   currentSource = null;
   gainNode = null;
   currentBuffer = null;
-  startTime = 0;
-  startOffset = 0;
-  currentLatency = 0;
+  scheduledWhen = 0;
+  scheduledOffset = 0;
   videoElement = null;
   playbackGeneration = 0;
   userSyncOffsetMs = 0;
   lastVideoFrameMediaTime = 0;
   lastVideoFrameExpectedDisplayTime = 0;
-  lastVideoFrameCallbackTime = 0;
   videoFrameCallbackId = null;
+  previousDriftExceeded = false;
+  resyncCount = 0;
   if (driftCheckInterval !== null) {
     clearInterval(driftCheckInterval);
     driftCheckInterval = null;

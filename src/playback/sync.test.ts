@@ -9,9 +9,164 @@ import {
   getAudioLatency,
   getMeasuredDelay,
   presentedVideoTime,
+  heardPerfTimeOf,
+  heardContextTimeAt,
+  videoTimeAt,
+  getOutputTimestampSafe,
+  type AudioContextOutputTimestamp,
 } from './sync';
 
 describe('sync timing functions', () => {
+  describe('heardPerfTimeOf', () => {
+    it('converts context time to performance time', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      // Audio at context time 10.5 will be heard at 5000 + (10.5 - 10.0) * 1000 = 5500ms
+      const result = heardPerfTimeOf(10.5, ts);
+      expect(result).toBeCloseTo(5500, 10);
+    });
+
+    it('handles past context times', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      // Audio at context time 9.5 would have been heard at 5000 + (9.5 - 10.0) * 1000 = 4500ms
+      const result = heardPerfTimeOf(9.5, ts);
+      expect(result).toBeCloseTo(4500, 10);
+    });
+
+    it('handles zero offset', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      const result = heardPerfTimeOf(10.0, ts);
+      expect(result).toBeCloseTo(5000, 10);
+    });
+  });
+
+  describe('heardContextTimeAt', () => {
+    it('converts performance time to context time', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      // At performance time 5500ms, we're hearing context time 10.0 + (5500 - 5000) / 1000 = 10.5
+      const result = heardContextTimeAt(5500, ts);
+      expect(result).toBeCloseTo(10.5, 10);
+    });
+
+    it('handles past performance times', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      const result = heardContextTimeAt(4500, ts);
+      expect(result).toBeCloseTo(9.5, 10);
+    });
+
+    it('round-trips with heardPerfTimeOf', () => {
+      const ts: AudioContextOutputTimestamp = {
+        contextTime: 10.0,
+        performanceTime: 5000,
+      };
+      
+      const contextTime = 12.5;
+      const perfTime = heardPerfTimeOf(contextTime, ts);
+      const roundTrip = heardContextTimeAt(perfTime, ts);
+      
+      expect(roundTrip).toBeCloseTo(contextTime, 10);
+    });
+  });
+
+  describe('videoTimeAt', () => {
+    it('calculates video time at performance time', () => {
+      const frame = {
+        mediaTime: 2.0,
+        expectedDisplayTime: 5000,
+      };
+      
+      // At performance time 5100ms, video time = 2.0 + (5100 - 5000) / 1000 = 2.1
+      const result = videoTimeAt(5100, frame);
+      expect(result).toBeCloseTo(2.1, 10);
+    });
+
+    it('handles past performance times', () => {
+      const frame = {
+        mediaTime: 2.0,
+        expectedDisplayTime: 5000,
+      };
+      
+      const result = videoTimeAt(4900, frame);
+      expect(result).toBeCloseTo(1.9, 10);
+    });
+
+    it('handles zero offset', () => {
+      const frame = {
+        mediaTime: 2.0,
+        expectedDisplayTime: 5000,
+      };
+      
+      const result = videoTimeAt(5000, frame);
+      expect(result).toBeCloseTo(2.0, 10);
+    });
+  });
+
+  describe('getOutputTimestampSafe', () => {
+    it('returns actual timestamp when valid', () => {
+      const mockCtx = {
+        getOutputTimestamp: () => ({
+          contextTime: 10.0,
+          performanceTime: 5000,
+        }),
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        currentTime: 10.5,
+      } as unknown as AudioContext;
+      
+      const result = getOutputTimestampSafe(mockCtx, 5500);
+      expect(result.contextTime).toBeCloseTo(10.0, 10);
+      expect(result.performanceTime).toBeCloseTo(5000, 10);
+    });
+
+    it('falls back when getOutputTimestamp unavailable', () => {
+      const mockCtx = {
+        getOutputTimestamp: undefined,
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        currentTime: 10.5,
+      } as unknown as AudioContext;
+      
+      const result = getOutputTimestampSafe(mockCtx, 5500);
+      expect(result.performanceTime).toBeCloseTo(5500, 10);
+      // contextTime = currentTime - (baseLatency + outputLatency) = 10.5 - 0.05 = 10.45
+      expect(result.contextTime).toBeCloseTo(10.45, 10);
+    });
+
+    it('falls back when performanceTime is zero', () => {
+      const mockCtx = {
+        getOutputTimestamp: () => ({
+          contextTime: 10.0,
+          performanceTime: 0,
+        }),
+        baseLatency: 0.010,
+        outputLatency: 0.040,
+        currentTime: 10.5,
+      } as unknown as AudioContext;
+      
+      const result = getOutputTimestampSafe(mockCtx, 5500);
+      expect(result.performanceTime).toBeCloseTo(5500, 10);
+      expect(result.contextTime).toBeCloseTo(10.45, 10);
+    });
+  });
   describe('calculateStartOffset', () => {
     it('adds latency to video time', () => {
       const result = calculateStartOffset(2.0, 0.160);

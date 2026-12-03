@@ -107,7 +107,8 @@ class MockHTMLVideoElement {
   public currentTime = 0;
   public paused = true; // Start paused
   public ended = false;
-  private _requestVideoFrameCallbackSupported = false;
+  private frameCallbackId = 0;
+  private frameCallbacks = new Map<number, (now: number, metadata: any) => void>();
   
   play(): Promise<void> {
     this.paused = false; // Unpauses when play() is called
@@ -119,25 +120,29 @@ class MockHTMLVideoElement {
   }
   
   requestVideoFrameCallback(callback: (now: number, metadata: any) => void): number {
-    // For testing, immediately call the callback if supported
-    if (this._requestVideoFrameCallbackSupported) {
-      setTimeout(() => {
-        callback(performance.now(), {
+    const id = ++this.frameCallbackId;
+    this.frameCallbacks.set(id, callback);
+    
+    // Schedule callback immediately with setTimeout (works with fake timers)
+    setTimeout(() => {
+      const cb = this.frameCallbacks.get(id);
+      if (cb) {
+        cb(Date.now(), {
           mediaTime: this.currentTime,
-          expectedDisplayTime: performance.now(),
-          presentationTime: performance.now(),
+          expectedDisplayTime: Date.now(),
+          presentationTime: Date.now(),
           width: 1920,
           height: 1080,
           presentedFrames: 0,
         });
-      }, 0);
-      return 1;
-    }
-    return 0;
+      }
+    }, 0);
+    
+    return id;
   }
   
   cancelVideoFrameCallback(handle: number): void {
-    // No-op for testing
+    this.frameCallbacks.delete(handle);
   }
 }
 
