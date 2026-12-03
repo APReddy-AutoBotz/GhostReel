@@ -11,6 +11,8 @@ class MockAudioContext {
   public currentTime = 0;
   public destination = {};
   public sampleRate = 48000;
+  public baseLatency = 0.005; // 5ms
+  public outputLatency = 0.010; // 10ms
 
   createBuffer(channels: number, length: number, sampleRate: number): MockAudioBuffer {
     return new MockAudioBuffer(channels, length, sampleRate);
@@ -103,6 +105,17 @@ class MockGainNode {
 
 class MockHTMLVideoElement {
   public currentTime = 0;
+  public paused = true; // Start paused
+  public ended = false;
+  
+  play(): Promise<void> {
+    this.paused = false; // Unpauses when play() is called
+    return Promise.resolve();
+  }
+  
+  pause(): void {
+    this.paused = true;
+  }
 }
 
 describe('Playback Engine', () => {
@@ -136,85 +149,85 @@ describe('Playback Engine', () => {
   });
 
   describe('startPlayback', () => {
-    it('should create AudioContext and start playback', () => {
+    it('should create AudioContext and start playback', async () => {
       const buffer = new Float32Array(96000); // 2 seconds at 48kHz
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       expect(mockContext.state).toBe('running');
       expect(isPlaying()).toBe(true);
     });
 
-    it('should start at specified offset', () => {
+    it('should start at specified offset', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 1.0, 0.8, 48000);
+      await startPlayback(buffer, 1.0, 0.8, 48000);
 
       // Cannot directly test internal source state, but startPlayback should not throw
       expect(isPlaying()).toBe(true);
     });
 
-    it('should clamp volume to [0, 1]', () => {
+    it('should clamp volume to [0, 1]', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
       // Should not throw with out-of-range volume
-      expect(() => startPlayback(buffer, 0, 2.0, 48000)).not.toThrow();
-      expect(() => startPlayback(buffer, 0, -0.5, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, 0, 2.0, 48000)).resolves.not.toThrow();
+      await expect(startPlayback(buffer, 0, -0.5, 48000)).resolves.not.toThrow();
     });
 
-    it('should handle invalid volume values', () => {
+    it('should handle invalid volume values', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
       // Should substitute 0 for NaN/Infinity
-      expect(() => startPlayback(buffer, 0, NaN, 48000)).not.toThrow();
-      expect(() => startPlayback(buffer, 0, Infinity, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, 0, NaN, 48000)).resolves.not.toThrow();
+      await expect(startPlayback(buffer, 0, Infinity, 48000)).resolves.not.toThrow();
     });
 
-    it('should create stereo buffer from mono input', () => {
+    it('should create stereo buffer from mono input', async () => {
       const buffer = new Float32Array(96000);
       for (let i = 0; i < buffer.length; i++) {
         buffer[i] = Math.sin(i * 0.01);
       }
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       // AudioContext.createBuffer should have been called with 2 channels
       expect(isPlaying()).toBe(true);
     });
 
-    it('should stop previous playback before starting new', () => {
+    it('should stop previous playback before starting new', async () => {
       const buffer1 = new Float32Array(96000);
       buffer1.fill(0.5);
 
-      startPlayback(buffer1, 0, 0.8, 48000);
+      await startPlayback(buffer1, 0, 0.8, 48000);
       expect(isPlaying()).toBe(true);
 
       const buffer2 = new Float32Array(48000);
       buffer2.fill(0.3);
 
-      startPlayback(buffer2, 0, 0.5, 48000);
+      await startPlayback(buffer2, 0, 0.5, 48000);
       expect(isPlaying()).toBe(true);
     });
 
-    it('should clamp start offset to buffer duration', () => {
+    it('should clamp start offset to buffer duration', async () => {
       const buffer = new Float32Array(48000); // 1 second
       buffer.fill(0.5);
 
       // Start beyond buffer duration
-      expect(() => startPlayback(buffer, 5.0, 0.8, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, 5.0, 0.8, 48000)).resolves.not.toThrow();
       expect(isPlaying()).toBe(true);
     });
 
-    it('should set up drift detection when video element provided', () => {
+    it('should set up drift detection when video element provided', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      startPlayback(buffer, 0, 0.8, 48000, video);
+      await startPlayback(buffer, 0, 0.8, 48000, video);
 
       expect(isPlaying()).toBe(true);
       // Drift check interval should be set up (checked every 100ms)
@@ -222,11 +235,11 @@ describe('Playback Engine', () => {
   });
 
   describe('stopPlayback', () => {
-    it('should stop active playback', () => {
+    it('should stop active playback', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
       expect(isPlaying()).toBe(true);
 
       stopPlayback();
@@ -242,28 +255,32 @@ describe('Playback Engine', () => {
       expect(() => stopPlayback()).not.toThrow();
     });
 
-    it('should ramp gain to zero over 10ms', () => {
+    it('should ramp gain to zero over 10ms', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
+      expect(isPlaying()).toBe(true);
       
       stopPlayback();
 
-      // Gain node should have ramping scheduled
-      // (This is implicit in the implementation, hard to test directly with mocks)
-      expect(isPlaying()).toBe(true); // Still playing during ramp
+      // After stopPlayback, currentSource is cleared immediately (allows new playback)
+      // but actual disconnect happens after fade
+      expect(isPlaying()).toBe(false);
       
+      // Source and gain nodes are disconnected after the fade-out timeout
       vi.advanceTimersByTime(20);
+      
+      // Verify no errors after timeout (nodes cleanly disconnected)
       expect(isPlaying()).toBe(false);
     });
 
-    it('should clear drift check interval', () => {
+    it('should clear drift check interval', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      startPlayback(buffer, 0, 0.8, 48000, video);
+      await startPlayback(buffer, 0, 0.8, 48000, video);
       stopPlayback();
 
       vi.advanceTimersByTime(20);
@@ -274,32 +291,32 @@ describe('Playback Engine', () => {
   });
 
   describe('setVolume', () => {
-    it('should update gain node volume', () => {
+    it('should update gain node volume', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
       setVolume(0.5);
 
       // Volume should be set (tested via no errors)
       expect(isPlaying()).toBe(true);
     });
 
-    it('should clamp volume to [0, 1]', () => {
+    it('should clamp volume to [0, 1]', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       expect(() => setVolume(2.0)).not.toThrow();
       expect(() => setVolume(-0.5)).not.toThrow();
     });
 
-    it('should handle invalid volume values', () => {
+    it('should handle invalid volume values', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       expect(() => setVolume(NaN)).not.toThrow();
       expect(() => setVolume(Infinity)).not.toThrow();
@@ -315,11 +332,11 @@ describe('Playback Engine', () => {
       expect(getAudioContextState()).toBe(null);
     });
 
-    it('should return context state after playback starts', () => {
+    it('should return context state after playback starts', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       expect(getAudioContextState()).toBe('running');
     });
@@ -330,20 +347,20 @@ describe('Playback Engine', () => {
       expect(isPlaying()).toBe(false);
     });
 
-    it('should return true during playback', () => {
+    it('should return true during playback', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       expect(isPlaying()).toBe(true);
     });
 
-    it('should return false after stopping', () => {
+    it('should return false after stopping', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
       stopPlayback();
       
       vi.advanceTimersByTime(20);
@@ -353,12 +370,12 @@ describe('Playback Engine', () => {
   });
 
   describe('drift detection', () => {
-    it('should detect and correct drift exceeding 40ms', () => {
+    it('should detect and correct drift exceeding 40ms', async () => {
       const buffer = new Float32Array(96000); // 2 seconds
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      startPlayback(buffer, 0, 0.8, 48000, video);
+      await startPlayback(buffer, 0, 0.8, 48000, video);
 
       // Simulate video advancing faster than audio
       video.currentTime = 0.5;
@@ -371,12 +388,12 @@ describe('Playback Engine', () => {
       expect(isPlaying()).toBe(true);
     });
 
-    it('should not resync for drift under 40ms', () => {
+    it('should not resync for drift under 40ms', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
       const video = new MockHTMLVideoElement() as any;
 
-      startPlayback(buffer, 0, 0.8, 48000, video);
+      await startPlayback(buffer, 0, 0.8, 48000, video);
 
       // Simulate small drift (30ms)
       video.currentTime = 0.5;
@@ -393,11 +410,11 @@ describe('Playback Engine', () => {
   });
 
   describe('resource cleanup', () => {
-    it('should disconnect nodes on stop', () => {
+    it('should disconnect nodes on stop', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
       stopPlayback();
 
       vi.advanceTimersByTime(20);
@@ -406,50 +423,105 @@ describe('Playback Engine', () => {
       expect(isPlaying()).toBe(false);
     });
 
-    it('should handle stop errors gracefully', () => {
+    it('should handle stop errors gracefully', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
       
       // Double stop should not throw
       stopPlayback();
       expect(() => stopPlayback()).not.toThrow();
     });
+
+    it('should not kill new source when stop is followed immediately by start', async () => {
+      vi.useFakeTimers();
+      
+      const buffer = new Float32Array(96000);
+      buffer.fill(0.5);
+      
+      // Start first playback
+      await startPlayback(buffer, 0, 0.8, 48000);
+      expect(isPlaying()).toBe(true);
+      
+      // Stop (schedules timeout to disconnect after 15ms)
+      stopPlayback();
+      
+      // Immediately start new playback before timeout fires
+      await startPlayback(buffer, 1.0, 0.8, 48000);
+      expect(isPlaying()).toBe(true);
+      
+      // Advance timers past the 15ms timeout from first stop
+      vi.advanceTimersByTime(20);
+      
+      // New source should still be playing (not killed by old timeout)
+      expect(isPlaying()).toBe(true);
+      
+      vi.useRealTimers();
+    });
+
+    it('should abandon playback start if stopPlayback called during video.play() promise', async () => {
+      vi.useFakeTimers();
+      
+      const buffer = new Float32Array(96000);
+      buffer.fill(0.5);
+      const video = new MockHTMLVideoElement() as any;
+
+      // Make video.play() take 50ms to resolve
+      let resolvePlay: () => void;
+      const playPromise = new Promise<void>(resolve => { resolvePlay = resolve; });
+      video.play = vi.fn(() => playPromise);
+
+      // Start playback (will await video.play())
+      const startPromise = startPlayback(buffer, 0, 0.8, 48000, video);
+
+      // Immediately call stopPlayback before play() resolves
+      stopPlayback();
+
+      // Now resolve the video.play() promise
+      resolvePlay!();
+      await startPromise;
+
+      // Audio source should NOT have started (abandoned due to stop during await)
+      expect(isPlaying()).toBe(false);
+      
+      vi.useRealTimers();
+    });
   });
 
   describe('edge cases', () => {
-    it('should handle zero-length buffer', () => {
+    it('should handle zero-length buffer', async () => {
       const buffer = new Float32Array(0);
 
-      expect(() => startPlayback(buffer, 0, 0.8, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, 0, 0.8, 48000)).resolves.not.toThrow();
     });
 
-    it('should handle very short buffer', () => {
+    it('should handle very short buffer', async () => {
       const buffer = new Float32Array(100); // ~2ms
       buffer.fill(0.5);
 
-      expect(() => startPlayback(buffer, 0, 0.8, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, 0, 0.8, 48000)).resolves.not.toThrow();
     });
 
-    it('should handle negative offset (clamped to 0)', () => {
+    it('should handle negative offset (clamped to 0)', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
-      expect(() => startPlayback(buffer, -1.0, 0.8, 48000)).not.toThrow();
+      await expect(startPlayback(buffer, -1.0, 0.8, 48000)).resolves.not.toThrow();
       expect(isPlaying()).toBe(true);
     });
 
-    it('should resume suspended AudioContext', () => {
+    it('should resume suspended AudioContext', async () => {
       const buffer = new Float32Array(96000);
       buffer.fill(0.5);
 
       // Start with suspended context, then start playback
       // The ensureAudioContext should resume it
-      startPlayback(buffer, 0, 0.8, 48000);
+      await startPlayback(buffer, 0, 0.8, 48000);
 
       // After starting playback, context should be running
       expect(mockContext.state).toBe('running');
     });
   });
 });
+

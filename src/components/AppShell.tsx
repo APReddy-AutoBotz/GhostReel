@@ -2,7 +2,7 @@
 import { startPlayback, stopPlayback, setVolume } from '../playback/playback';
 import { renderSceneWithCache } from '../playback/renderCoordinator';
 import { renderScene } from '../engine/synthesis';
-import { encodeWAV, parseWavHeader } from '../engine/wav';
+import { encodeWAV, parseWavHeader, decodeWav } from '../engine/wav';
 import { serializeProject, parseProject } from '../engine/projectIO';
 import { cueFromIdentity, applyCueIdentity, identityFromCue } from '../engine/identity';
 import TestPage from '../TestPage';
@@ -126,8 +126,10 @@ export default function AppShell() {
           state.playback.volume,
           48000,
           videoRef.current
-        );
-        dispatch({ type: 'SET_PLAYING', payload: true });
+        ).catch(err => {
+          console.error('Failed to restart playback after re-render:', err);
+          dispatch({ type: 'SET_PLAYING', payload: false });
+        });
       }
     } catch (error) {
       console.error('Failed to render scene:', error);
@@ -141,7 +143,7 @@ export default function AppShell() {
   }, [state.playback.volume]);
 
   // Handle play/stop toggle
-  const handlePlayStop = useCallback(() => {
+  const handlePlayStop = useCallback(async () => {
     if (!activeScene) return;
 
     if (state.playback.isPlaying) {
@@ -176,20 +178,21 @@ export default function AppShell() {
       }
       
       try {
-        startPlayback(
+        await startPlayback(
           buffer,
           videoRef.current.currentTime,
           state.playback.volume,
           48000,
           videoRef.current
         );
-        videoRef.current.play();
+        await videoRef.current.play();
         dispatch({ type: 'SET_PLAYING', payload: true });
       } catch (error) {
         console.error('Failed to start playback:', error);
+        dispatch({ type: 'SET_PLAYING', payload: false });
       }
     }
-  }, [activeScene, state.playback.isPlaying, state.playback.volume, dispatch]);
+  }, [activeScene, state.playback.isPlaying, state.playback.volume, state.playback.mode, state.playback.exportedAudioBuffer, dispatch]);
 
   // Handle volume changes
   const handleVolumeChange = useCallback((newVolume: number) => {
@@ -416,14 +419,18 @@ export default function AppShell() {
         const arrayBuffer = await file.arrayBuffer();
         const headerInfo = parseWavHeader(arrayBuffer);
         
+        // Check if sample rate is 48000 Hz
+        if (headerInfo.sampleRate !== 48000) {
+          setVerifyMessage(`Cannot verify: file is ${headerInfo.sampleRate}Hz (expected 48000Hz)`);
+          setTimeout(() => setVerifyMessage(''), 10000);
+          return;
+        }
+        
         // Show metadata
         let message = `Loaded: ${headerInfo.sampleRate}Hz, ${headerInfo.channelCount}ch, ${headerInfo.bitDepth}-bit, ${headerInfo.durationSeconds.toFixed(2)}s`;
         
         // Check for mismatches
         const expectedDuration = activeScene ? activeScene.durationFrames / 24 : 0;
-        if (headerInfo.sampleRate !== 48000) {
-          message += ' \u26a0 Expected 48000Hz';
-        }
         if (headerInfo.channelCount !== 2) {
           message += ' \u26a0 Expected 2 channels';
         }
@@ -431,28 +438,20 @@ export default function AppShell() {
           message += ` \u26a0 Expected ${expectedDuration.toFixed(2)}s`;
         }
         
-        // Decode audio using Web Audio
-        const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const audioBuffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
-        
-        // Convert to mono Float32Array
-        const channelData = audioBuffer.getChannelData(0);
-        const monoBuffer = new Float32Array(channelData.length);
-        for (let i = 0; i < channelData.length; i++) {
-          monoBuffer[i] = channelData[i];
-        }
+        // Decode audio using our WAV decoder (no resampling)
+        const decoded = decodeWav(arrayBuffer);
         
         setExportedFileInfo({
-          sampleRate: headerInfo.sampleRate,
+          sampleRate: decoded.sampleRate,
           channels: headerInfo.channelCount,
           bitDepth: headerInfo.bitDepth,
           duration: headerInfo.durationSeconds,
-          buffer: monoBuffer,
+          buffer: decoded.samples,
         });
         
         // Set to verify mode
         dispatch({ type: 'SET_PLAYBACK_MODE', payload: 'verifyExport' });
-        dispatch({ type: 'SET_EXPORTED_AUDIO_BUFFER', payload: monoBuffer });
+        dispatch({ type: 'SET_EXPORTED_AUDIO_BUFFER', payload: decoded.samples });
         
         setVerifyMessage(message);
         

@@ -9,6 +9,7 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
   const videoRef = externalVideoRef || internalVideoRef;
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef(-1);
+  const userVideoUrlRef = useRef<Map<number, string>>(new Map()); // Keep object URLs per scene
   const [videoError, setVideoError] = useState<string>('');
   const [pendingVideoFile, setPendingVideoFile] = useState<{ file: File; fileName: string } | null>(null);
   const [showFrameRateConfirm, setShowFrameRateConfirm] = useState(false);
@@ -24,12 +25,16 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
     if (activeScene.videoSource.type === 'bundled') {
       video.src = import.meta.env.BASE_URL + 'videos/' + activeScene.videoSource.name;
     } else {
-      // User video will be handled by file input
-      // If we're here, the video source changed but no file was loaded
-      // This can happen when reopening a project
-      video.src = '';
+      // User video: use the ref'd object URL for this scene if available
+      const url = userVideoUrlRef.current.get(state.project.activeSceneIndex);
+      if (url) {
+        video.src = url;
+      } else {
+        // No URL yet, will be set when user loads file
+        video.src = '';
+      }
     }
-  }, [activeScene?.videoSource]);
+  }, [activeScene?.videoSource, state.project.activeSceneIndex]);
 
   // Sync playback state with video element
   useEffect(() => {
@@ -125,8 +130,15 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
     const video = videoRef.current;
     if (!video) return;
 
-    // Create object URL for the file
+    // Revoke old URL for this scene if one exists
+    const oldUrl = userVideoUrlRef.current.get(state.project.activeSceneIndex);
+    if (oldUrl) {
+      URL.revokeObjectURL(oldUrl);
+    }
+
+    // Create object URL for the file and store in ref for this scene
     const url = URL.createObjectURL(pendingVideoFile.file);
+    userVideoUrlRef.current.set(state.project.activeSceneIndex, url);
     video.src = url;
 
     // Wait for video metadata to load
@@ -137,7 +149,11 @@ export default function VideoPlayer({ videoRef: externalVideoRef }: { videoRef?:
       if (duration > 60) {
         setVideoError('Video duration exceeds 60 seconds. Please select a shorter video.');
         video.src = '';
-        URL.revokeObjectURL(url);
+        const urlToRevoke = userVideoUrlRef.current.get(state.project.activeSceneIndex);
+        if (urlToRevoke) {
+          URL.revokeObjectURL(urlToRevoke);
+          userVideoUrlRef.current.delete(state.project.activeSceneIndex);
+        }
         setPendingVideoFile(null);
         setShowFrameRateConfirm(false);
         return;

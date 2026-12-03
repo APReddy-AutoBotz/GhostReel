@@ -2,11 +2,18 @@
  * Playback Engine
  * 
  * Connects rendered audio buffers to Web Audio API for synchronized playback.
- * - Starts playback at offset matching video.currentTime
+ * - Starts playback at offset matching video.currentTime + audio latency
  * - Detects and corrects audio/video drift (>40ms)
  * - Applies volume via GainNode
  * - Clean resource management
  */
+
+import {
+  calculateStartOffset,
+  calculateAudioPosition,
+  calculateDrift,
+  getAudioLatency,
+} from './sync';
 
 let audioContext: AudioContext | null = null;
 let currentSource: AudioBufferSourceNode | null = null;
@@ -14,8 +21,10 @@ let gainNode: GainNode | null = null;
 let currentBuffer: AudioBuffer | null = null;
 let startTime: number = 0;
 let startOffset: number = 0;
+let currentLatency: number = 0;
 let driftCheckInterval: number | null = null;
 let videoElement: HTMLVideoElement | null = null;
+let playbackGeneration: number = 0; // Counter to detect stops during async operations
 
 /**
  * Initialize or resume AudioContext.
@@ -38,60 +47,54 @@ function ensureAudioContext(): AudioContext {
  * Ramps gain to zero over 10ms before stopping.
  */
 export function stopPlayback(): void {
+  // Increment generation counter to invalidate any pending starts
+  playbackGeneration++;
+  
+  // Capture current instances to avoid affecting new playback started before timeout
+  const sourceToStop = currentSource;
+  const gainToStop = gainNode;
+  
   // Stop drift checking
   if (driftCheckInterval !== null) {
     clearInterval(driftCheckInterval);
     driftCheckInterval = null;
   }
   
-  if (!gainNode || !currentSource || !audioContext) {
-    // Clean up references even if no active playback
-    currentSource = null;
-    gainNode = null;
+  // Clear references immediately so new playback can start
+  currentSource = null;
+  gainNode = null;
+  
+  if (!gainToStop || !sourceToStop || !audioContext) {
     return;
   }
   
   try {
     // Ramp gain to zero over 10ms
     const now = audioContext.currentTime;
-    gainNode.gain.cancelScheduledValues(now);
-    gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-    gainNode.gain.linearRampToValueAtTime(0, now + 0.01);
+    gainToStop.gain.cancelScheduledValues(now);
+    gainToStop.gain.setValueAtTime(gainToStop.gain.value, now);
+    gainToStop.gain.linearRampToValueAtTime(0, now + 0.01);
     
-    // Stop source after fade
+    // Stop source after fade - act only on captured instances
     setTimeout(() => {
-      if (currentSource) {
-        try {
-          currentSource.stop();
-        } catch (e) {
-          // Source may already be stopped
-        }
-        currentSource.disconnect();
-        currentSource = null;
+      try {
+        sourceToStop.stop();
+      } catch (e) {
+        // Source may already be stopped
       }
-      
-      if (gainNode) {
-        gainNode.disconnect();
-        gainNode = null;
-      }
+      sourceToStop.disconnect();
+      gainToStop.disconnect();
     }, 15); // 15ms to allow for fade + margin
     
   } catch (e) {
     // Clean up even if ramping fails
-    if (currentSource) {
-      try {
-        currentSource.stop();
-      } catch (stopError) {
-        // Already stopped
-      }
-      currentSource.disconnect();
-      currentSource = null;
+    try {
+      sourceToStop.stop();
+    } catch (stopError) {
+      // Already stopped
     }
-    
-    if (gainNode) {
-      gainNode.disconnect();
-      gainNode = null;
-    }
+    sourceToStop.disconnect();
+    gainToStop.disconnect();
   }
 }
 
@@ -128,10 +131,25 @@ function checkDrift(): void {
     return;
   }
   
+  // Don't check drift when video is paused or ended
+  if (videoElement.paused || videoElement.ended) {
+    // Stop audio playback when video ends or pauses
+    stopPlayback();
+    return;
+  }
+  
   try {
+    // Update latency for this check
+    currentLatency = getAudioLatency(audioContext);
+    
     const videoTime = videoElement.currentTime;
-    const audioTime = audioContext.currentTime - startTime + startOffset;
-    const drift = Math.abs(videoTime - audioTime);
+    const audioPosition = calculateAudioPosition(
+      audioContext.currentTime,
+      startTime,
+      startOffset,
+      currentLatency
+    );
+    const drift = calculateDrift(videoTime, audioPosition);
     
     // If drift exceeds 40ms, restart playback
     if (drift > 0.040) {
@@ -147,17 +165,18 @@ function checkDrift(): void {
         currentSource.disconnect();
       }
       
-      // Create new source at current video position
+      // Create new source at current video position with latency compensation
       const newSource = audioContext.createBufferSource();
       newSource.buffer = currentBuffer;
       newSource.connect(gainNode!);
       
-      const newOffset = Math.max(0, Math.min(videoTime, currentBuffer.duration));
-      newSource.start(0, newOffset);
+      const newOffset = calculateStartOffset(videoTime, currentLatency);
+      const clampedOffset = Math.max(0, Math.min(newOffset, currentBuffer.duration));
+      newSource.start(0, clampedOffset);
       
       currentSource = newSource;
       startTime = audioContext.currentTime;
-      startOffset = newOffset;
+      startOffset = clampedOffset;
     }
   } catch (e) {
     // Ignore drift check errors
@@ -169,24 +188,31 @@ function checkDrift(): void {
  * Start playback of rendered audio buffer.
  * 
  * @param buffer Rendered mono audio samples (Float32Array)
- * @param startTimeSeconds Time offset to start playback (matches video.currentTime)
+ * @param startTimeSeconds Time offset to start playback (matches video.currentTime before play)
  * @param volume Linear gain value (0.0 to 1.0)
  * @param sampleRate Sample rate of the buffer (default 48000)
  * @param video Optional video element for drift detection
  */
-export function startPlayback(
+export async function startPlayback(
   buffer: Float32Array,
   startTimeSeconds: number,
   volume: number,
   sampleRate: number = 48000,
   video?: HTMLVideoElement
-): void {
-  // Stop any existing playback
+): Promise<void> {
+  // Stop any existing playback first
   stopPlayback();
+  
+  // Increment generation counter after stop
+  playbackGeneration++;
+  const myGeneration = playbackGeneration;
   
   try {
     // Ensure AudioContext is created and resumed (requires user gesture)
     const ctx = ensureAudioContext();
+    
+    // Get current audio latency
+    currentLatency = getAudioLatency(ctx);
     
     // Create AudioBuffer from Float32Array
     // The input is mono, but we'll create a stereo buffer for consistency
@@ -201,8 +227,8 @@ export function startPlayback(
     }
     
     // Create gain node
-    gainNode = ctx.createGain();
-    gainNode.connect(ctx.destination);
+    const newGainNode = ctx.createGain();
+    newGainNode.connect(ctx.destination);
     
     // Validate and set volume
     let safeVolume = volume;
@@ -211,23 +237,46 @@ export function startPlayback(
     } else {
       safeVolume = Math.max(0, Math.min(1, safeVolume));
     }
-    gainNode.gain.value = safeVolume;
+    newGainNode.gain.value = safeVolume;
     
-    // Create and start source
+    // Store references before starting video
+    currentBuffer = audioBuffer;
+    videoElement = video || null;
+    
+    // Calculate offset based on whether video is provided
+    let offset: number;
+    
+    if (video) {
+      // If video provided, start it first and wait for play promise
+      await video.play();
+      
+      // Check if stopped during await
+      if (playbackGeneration !== myGeneration) {
+        // Another start or stop happened, abandon this attempt
+        newGainNode.disconnect();
+        return;
+      }
+      
+      // Use actual video time after play() completes
+      offset = calculateStartOffset(video.currentTime, currentLatency);
+    } else {
+      // No video - use the provided start time
+      offset = calculateStartOffset(startTimeSeconds, currentLatency);
+    }
+    
+    const clampedOffset = Math.max(0, Math.min(offset, audioBuffer.duration));
+    
+    // Create and start source after video has started
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
-    source.connect(gainNode);
+    source.connect(newGainNode);
+    source.start(0, clampedOffset);
     
-    // Clamp start offset to buffer duration
-    const offset = Math.max(0, Math.min(startTimeSeconds, audioBuffer.duration));
-    source.start(0, offset);
-    
-    // Store references
+    // Store source and gain node
     currentSource = source;
-    currentBuffer = audioBuffer;
+    gainNode = newGainNode;
     startTime = ctx.currentTime;
-    startOffset = offset;
-    videoElement = video || null;
+    startOffset = clampedOffset;
     
     // Set up drift detection if video element provided
     if (video) {
@@ -257,6 +306,18 @@ export function getAudioContextState(): AudioContextState | null {
 }
 
 /**
+ * Get audio latency information for debugging.
+ * Returns baseLatency and outputLatency in milliseconds.
+ */
+export function getLatencyInfo(): { baseLatency: number; outputLatency: number } | null {
+  if (!audioContext) return null;
+  return {
+    baseLatency: audioContext.baseLatency * 1000,
+    outputLatency: (audioContext.outputLatency || 0) * 1000,
+  };
+}
+
+/**
  * Check if playback is currently active.
  */
 export function isPlaying(): boolean {
@@ -275,7 +336,9 @@ export function _resetForTesting(): void {
   currentBuffer = null;
   startTime = 0;
   startOffset = 0;
+  currentLatency = 0;
   videoElement = null;
+  playbackGeneration = 0;
   if (driftCheckInterval !== null) {
     clearInterval(driftCheckInterval);
     driftCheckInterval = null;

@@ -78,6 +78,129 @@ function write24BitSample(view: DataView, offset: number, value: number): void {
 }
 
 /**
+ * Decoded WAV audio data.
+ */
+export interface DecodedWav {
+  samples: Float32Array; // Channel 0 (mono)
+  sampleRate: number;
+}
+
+/**
+ * Decodes a WAV file to Float32Array samples.
+ * Reads 16-bit or 24-bit PCM directly without resampling.
+ * Returns channel 0 only.
+ * 
+ * @param data ArrayBuffer containing WAV file data
+ * @returns Decoded audio data with sample rate
+ * @throws Error if the file is not a valid WAV file or format is unsupported
+ */
+export function decodeWav(data: ArrayBuffer): DecodedWav {
+  const view = new DataView(data);
+  let offset = 0;
+  
+  // Verify "RIFF" chunk descriptor
+  const riffId = readString(view, offset, 4); offset += 4;
+  if (riffId !== 'RIFF') {
+    throw new Error(`Invalid WAV file: expected RIFF, got ${riffId}`);
+  }
+  
+  view.getUint32(offset, true); offset += 4; // File size (not needed)
+  
+  const waveId = readString(view, offset, 4); offset += 4;
+  if (waveId !== 'WAVE') {
+    throw new Error(`Invalid WAV file: expected WAVE, got ${waveId}`);
+  }
+  
+  // Parse format and data chunks
+  let sampleRate = 0;
+  let channelCount = 0;
+  let bitDepth = 0;
+  let dataOffset = 0;
+  let dataSize = 0;
+  
+  while (offset < data.byteLength) {
+    const chunkId = readString(view, offset, 4); offset += 4;
+    const chunkSize = view.getUint32(offset, true); offset += 4;
+    
+    if (chunkId === 'fmt ') {
+      const audioFormat = view.getUint16(offset, true);
+      if (audioFormat !== 1) {
+        throw new Error(`Unsupported audio format: ${audioFormat} (only PCM is supported)`);
+      }
+      
+      channelCount = view.getUint16(offset + 2, true);
+      sampleRate = view.getUint32(offset + 4, true);
+      bitDepth = view.getUint16(offset + 14, true);
+      
+      if (bitDepth !== 16 && bitDepth !== 24) {
+        throw new Error(`Unsupported bit depth: ${bitDepth} (only 16 and 24 are supported)`);
+      }
+      
+      offset += chunkSize;
+    } else if (chunkId === 'data') {
+      dataOffset = offset;
+      dataSize = chunkSize;
+      break;
+    } else {
+      // Skip unknown chunks
+      offset += chunkSize;
+    }
+  }
+  
+  if (dataSize === 0) {
+    throw new Error('Invalid WAV file: data chunk not found');
+  }
+  
+  // Decode audio data: extract channel 0 only
+  const bytesPerSample = bitDepth / 8;
+  const totalFrames = dataSize / (channelCount * bytesPerSample);
+  const samples = new Float32Array(totalFrames);
+  
+  offset = dataOffset;
+  
+  if (bitDepth === 16) {
+    // 16-bit signed PCM
+    for (let i = 0; i < totalFrames; i++) {
+      const int16 = view.getInt16(offset, true);
+      samples[i] = int16 / 32768.0; // Convert to [-1, 1]
+      offset += channelCount * 2; // Skip all channels
+    }
+  } else {
+    // 24-bit signed PCM
+    for (let i = 0; i < totalFrames; i++) {
+      const int24 = read24BitSample(view, offset);
+      samples[i] = int24 / 8388608.0; // Convert to [-1, 1] (2^23)
+      offset += channelCount * 3; // Skip all channels
+    }
+  }
+  
+  return {
+    samples,
+    sampleRate,
+  };
+}
+
+/**
+ * Reads a 24-bit signed integer from a DataView at the specified offset (little-endian).
+ */
+function read24BitSample(view: DataView, offset: number): number {
+  const lsb = view.getUint8(offset);
+  const mid = view.getUint8(offset + 1);
+  const msb = view.getUint8(offset + 2);
+  
+  // Combine bytes
+  const unsigned = lsb | (mid << 8) | (msb << 16);
+  
+  // Convert to signed using two's complement
+  if (unsigned & 0x800000) {
+    // Negative number
+    return unsigned - 0x1000000;
+  } else {
+    return unsigned;
+  }
+}
+
+/**
  * Parsed WAV header information.
  */
 export interface WavHeaderInfo {

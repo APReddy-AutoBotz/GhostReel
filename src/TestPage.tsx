@@ -5,12 +5,14 @@ import { useState, useRef, useEffect } from 'react';
 import { getStarterRecipes } from './data/recipes';
 import { renderScene } from './engine/synthesis';
 import { encodeWAV } from './engine/wav';
+import { getAudioLatency } from './playback/sync';
 import type { Scene, Cue, Curve } from './types';
 
 function TestPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [waveformPoints, setWaveformPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const [latencyInfo, setLatencyInfo] = useState<{ baseLatency: number; outputLatency: number; total: number } | null>(null);
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -186,6 +188,14 @@ function TestPage() {
       if (audioContext.state === 'suspended') {
         await audioContext.resume();
       }
+
+      // Update latency info
+      const latency = getAudioLatency(audioContext);
+      setLatencyInfo({
+        baseLatency: audioContext.baseLatency * 1000,
+        outputLatency: (audioContext.outputLatency || 0) * 1000,
+        total: latency * 1000,
+      });
       
       // Build scene and render
       const scene = buildTestScene();
@@ -337,6 +347,11 @@ function TestPage() {
       
       <div style={{ marginTop: '30px' }}>
         <h2>Playback</h2>
+        {latencyInfo && (
+          <div style={{ marginBottom: '15px', padding: '10px', backgroundColor: '#1a1a1a', borderRadius: '4px', fontSize: '14px' }}>
+            <strong>Audio Latency:</strong> baseLatency = {latencyInfo.baseLatency.toFixed(2)} ms, outputLatency = {latencyInfo.outputLatency.toFixed(2)} ms, total = {latencyInfo.total.toFixed(2)} ms
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
             onClick={playAudio}

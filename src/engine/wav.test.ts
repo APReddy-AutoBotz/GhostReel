@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import * as fc from 'fast-check';
-import { encodeWAV, parseWavHeader } from './wav';
+import { encodeWAV, parseWavHeader, decodeWav } from './wav';
 
 describe('WAV encoding and parsing', () => {
   // Feature: ghostreel-mvp, Property: WAV Encode-Parse Round Trip
@@ -174,5 +174,33 @@ describe('WAV encoding and parsing', () => {
     
     // Header only: 44 bytes
     expect(blob.size).toBe(44);
+  });
+
+  it('decodeWav round-trips with encodeWAV within 24-bit precision', async () => {
+    // Create test samples with various values
+    const originalSamples = new Float32Array([
+      0.0, 0.1, 0.5, 0.9, 1.0, -0.1, -0.5, -0.9, -1.0
+    ]);
+    
+    // Encode to WAV
+    const blob = encodeWAV(originalSamples, 48000);
+    const arrayBuffer = await blob.arrayBuffer();
+    
+    // Decode the WAV
+    const decoded = decodeWav(arrayBuffer);
+    
+    // Check sample rate matches
+    expect(decoded.sampleRate).toBe(48000);
+    
+    // Check length matches
+    expect(decoded.samples.length).toBe(originalSamples.length);
+    
+    // Check samples match within 24-bit quantization tolerance
+    // 24-bit precision: 1 / (2^23) ≈ 1.19e-7
+    const tolerance = 1 / 8388608;
+    
+    for (let i = 0; i < originalSamples.length; i++) {
+      expect(Math.abs(decoded.samples[i] - originalSamples[i])).toBeLessThanOrEqual(tolerance);
+    }
   });
 });
